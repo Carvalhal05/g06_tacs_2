@@ -1,29 +1,29 @@
 # Goods lift between two floors
-
+ 
 This document specifies the context, requirements and design of a lift controller between two floors, independently of the programming language (in our project we are using Python). A test plan is provided in `TEST.md`. Each item has an id, to facilitate cross reference and traceability (including from code).
-
+ 
 ## 1. Context
-
+ 
 A goods lift serves **two floors**, 0 (ground) and 1 (first). Each floor has:
 - a **landing door** with a motor, and "fully open" and "closed" sensors;
 - a **call button** and a **light** on each side, the light green while the door is fully open and red when the door is closed;
 - a **passage sensor**: a light ray across the doorway, which reports that someone went through, in either direction, once the ray has been broken and then stayed clear for a short while, so that people walking together count as one passage;
 - a **siren**, for the alarm, activated in case a door gets stuck.
-
+ 
 There is a **single cabin**, which moves between the two floors, with:
 - a motor, and "at floor 0" and "at floor 1" position sensors;
 - a **cabin door** is not modelled;
-
+ 
 The **users (played by the tests)** load and unload goods: they call the lift, wait for the door to open, go through, and the door closes.
-
+ 
 ## 2. Requirements
-
+ 
 ### 2.1 Functional requirements
-
+ 
 This section describes what the goods lift does for its users: the journeys they make (user stories), and the alternative and exception flows that can happen in any of them. They say what happens; section 2.2 says within what limits.
-
+ 
 **Table 1. Users' journeys**
-
+ 
 | # | Journey |
 | :--- | :--- |
 | **J1** | A user calls the lift at floor 0, the cabin is at floor 0, the door opens, the user loads or unloads, the door closes. |
@@ -31,9 +31,9 @@ This section describes what the goods lift does for its users: the journeys they
 | **J3** | A user calls the lift at a floor and, before the door opens, calls again at the same floor; the second press is ignored while the first request is pending, and the request is served once. |
 | **J4** | Several users call at the same time, at either floor. The lift serves them by the **current-floor-first policy, then FIFO among the waiting floors**: if the cabin is idle at one of the requested floors, that floor is served immediately (its door opens); every other pending call is queued in arrival order and served once the current holder releases. |
 | **J5** | A user calls at one floor while the cabin is busy at the other (serving it, or travelling to it). The call is queued and the user waits; when the cabin is released, the user is served — either immediately, if the cabin is already at the user's floor, or after a trip, if not. |
-
+ 
 **Table 2. Alternative and exception flows**
-
+ 
 | # | Flow | What the goods lift does |
 | :--- | :--- | :--- |
 | **A1** | A user is too slow to go through an open door. | The door closes on its own after `MAX_OPEN`; the user must call again. |
@@ -41,13 +41,13 @@ This section describes what the goods lift does for its users: the journeys they
 | **E1** | A landing door gets stuck while opening or closing, because it is broken or because something or someone blocks it. | The lift raises the alarm at that floor, and latches `Fault`: the cabin is kept at that floor (`Release` is never sent), so any queued requests remain unserved and the other floor stays closed until reset. |
 | **E2** | The cabin gets stuck while travelling (the motor does not move it). | After `ARRIVAL_TIMEOUT`, the lift raises the alarm at the floor that requested it, and latches `Fault`: the pending request stays pending, and the other floor stays closed until reset. Any queued requests are **discarded**. |
 | **E3** | A floor is already waiting (its request is in the queue), and its `Button` is pressed again. | The new press is ignored: one pending request per floor. |
-
+ 
 ### 2.2 Non-functional requirements: temporal properties
-
+ 
 This section describes how well, and within what limits, the goods lift must do what section 2.1 says: safety, timeliness and robustness, with the times they require.
-
+ 
 **Table 3. Temporal properties**
-
+ 
 | # | Kind | Property | Hazard if violated |
 | :--- | :--- | :--- | :--- |
 | **P1** | safety | A landing door opens (`Motor(Open)` and `FullyOpen`) only when the cabin is at that floor and stopped. | a user falls into the lift shaft (severe) |
@@ -58,14 +58,14 @@ This section describes how well, and within what limits, the goods lift must do 
 | **P6**  | bounded response | Once fully open, a door starts closing within `MAX_OPEN = 30s` of opening **if** a user has gone through (`Passed`). | the cabin is not released while the door is open, so the other floor waits (low) |
 | **P7**  | safety (timing) | Once fully open, a door does **not** start closing **before** a user has gone through (`Passed`) **or** `MAX_OPEN = 30s` has elapsed since it opened, whichever happens first. | a door that closes early shuts a slow user out (low) |
 | **P8** | safety | The cabin is at exactly one floor at any time (never in two). | an inconsistent state, with wrong decisions (medium) |
-| **P9** | bounded response | After `Release(f)`, the coordinator grants the cabin to the **next request in FIFO order among the waiting floors** within `GRANT_LIMIT = 3s`, unless the queue is empty. If the next request is for the floor where the cabin already is, the grant is immediate. | the cabin stays idle while a request is pending, so a waiting user is not served (medium) |
+| **P9** | bounded response | After `Release(f)`, the coordinator reacts to the **next request in FIFO order among the waiting floors** (it sends `MoveTo` towards it, or `Granted` if the cabin is already there) within `GRANT_LIMIT = 3s`, unless the queue is empty. | the cabin stays idle while a request is pending, so a waiting user is not served (medium) |
 | **P10** | safety | After `Fault` is latched (E1 or E2), no `Motor(Open)` is sent by any floor until the lift is reset (reset is out of scope). | an opening with the shaft inconsistent (severe) |
 | **P11** | safety | `MoveTo(f)` is sent by the coordinator only when no floor holds the cabin with its door open or partially open. | the cabin moves with a door open, leaving the shaft open (severe) |
-
+ 
 All are **temporal properties**: statements about the valid traces of events over time (checkable on the event logs). P1, P2, P8, P10 and P11 are **safety properties**: nothing bad ever happens. P3, P4, P5, P6, P7 and P9 are **real-time properties**: something good happens within a time limit (bounded liveness), and, for P4, P5 and P7, not before its time either (safety). The protocol between the components that makes P1, P2, P10 and P11 hold is part of the design (section 3.1.1).
-
+ 
 **Table 3a. Every journey, its safety and its bounded response**
-
+ 
 | Journey | Safety (must never happen) | Bounded response (must happen within T) |
 | :--- | :--- | :--- |
 | **J1** | P1, P2, P8, P11 | P3 (`CALL_RESPONSE_LIMIT`), P6 (`MAX_OPEN`), P7 (`MAX_OPEN`) |
@@ -73,11 +73,11 @@ All are **temporal properties**: statements about the valid traces of events ove
 | **J3** | P1, P2, P8, P11 | P3 (`CALL_RESPONSE_LIMIT`) (the single request is served) |
 | **J4** | P1, P2, P8, P11 | P3 (`CALL_RESPONSE_LIMIT`), P6 (`MAX_OPEN`), P7 (`MAX_OPEN`), P9 (`GRANT_LIMIT`) |
 | **J5** | P1, P2, P8, P11 | P3 (`CALL_RESPONSE_LIMIT`), P6 (`MAX_OPEN`), P7 (`MAX_OPEN`), P9 (`GRANT_LIMIT`) |
-
+ 
 > J4 and J5 share the same properties because they are the same protocol seen from two angles: J4 is the **multi-request** case (several users at once), J5 is the **single-request while busy** case (one user waits). Both are bounded by P3 (the call is served) and P9 (the coordinator reacts to the release); both require P6/P7 (the door closes correctly). The difference is only in the **policy** (D14), not in the properties.
-
+ 
 **Table 3b. Assumptions for P3 (`CALL_RESPONSE_LIMIT = 35 s`)**
-
+ 
 | # | Assumption |
 |---|---|
 | a | The other floor's door, if open when the call arrives, is closed within `MAX_OPEN + DOOR_TIME` = 31s. |
@@ -86,11 +86,12 @@ All are **temporal properties**: statements about the valid traces of events ove
 | d | No alarm comes first (E1, E2). |
 | e | The cabin is not in `Fault`. |
 | f | At most one pending request per floor (E3), so at most one other floor can hold the cabin ahead of this call. |
-
+| g | The cabin is not travelling to the other floor when the call arrives; otherwise the trip there is added (worst case 3 + 35 = 38 s, not covered by P3). |
+ 
 Worst case: 30 (open) + 1 (close) + 3 (travel) + 1 (open) = 35 s.
-
+ 
 ### 2.3 Main journey, as the user sees it
-
+ 
 ```mermaid
 sequenceDiagram
     actor U as user
@@ -111,14 +112,14 @@ sequenceDiagram
     Note over F1: closes
 ```
 > **Figure 1.** UML sequence diagram showing the main journey, J1, as the user sees it: the interactions between the user and the lift, with the properties and times of section 2.2. A user who does not go through within `MAX_OPEN` = 30 s finds the door closing (A1, P6, P7), and must press again. Section 3.2 adds the interactions inside the lift. The other journeys use the same four messages (`Press`, `Pass`, `Green`, `Red`).
-
+ 
 ### 2.4 Constraints, assumptions and exclusions
-
+ 
 **Constraints, on the solution:**
 - Each component runs on its own thread, and they share nothing but bounded message queues and the run context: the event log, the clock and the stop flag (section 3.4).
 - The hardware is faked by threads, behind the same queues that drivers for real devices would use.
 - The code uses only the standard library of its language, and a test framework.
-
+ 
 **Assumptions:**
 - Nobody can go through a door that is not fully open. In practice, a person could go through a partially open door.
 - A **cabin door** opens and closes together with the landing door of the floor where the cabin is; it is not modelled.
@@ -128,7 +129,7 @@ sequenceDiagram
 - The cabin hardware works, unless a fault is injected (E2); when it works, it travels in about `TRAVEL`.
 - The door hardware works, unless a fault is injected (E1); when it works, it opens or closes in about `DOOR_TIME`.
 - The doors open and close within `DOOR_TIME` = 1 s, so the `DOOR_TIMEOUT` alarm of P5 does not fire in normal operation.
-
+ 
 **Exclusions:**
 - More than two floors — only 0 and 1.
 - Weight of the load, overload, weight sensors — out of scope.
@@ -139,13 +140,13 @@ sequenceDiagram
 - Several users at the same floor at the same time — modelled as one request per floor: a floor that already has a pending request ignores new `Buttons` (E3).
 - Reopening a closing door on obstruction — not modelled; this needs an obstruction sensor, which is out of scope.
 - Direct communication between floors — only through the coordinator.
-
+ 
 ## 3. Design
-
+ 
 ### 3.1 Structure
-
-The system structure at runtime is described by a communication diagram (Figure 3): each box is an active object (`name : Class`) with its own thread and inbox, sharing no memory with the others (D1); each line is a link between two objects, labelled with the messages that the link carries, with their direction ($\downarrow$ from the upper object to the lower one, $\uparrow$ the other way). A line is not a queue: each object has a single inbox, one bounded queue that receives the messages of all its links, in the order they arrive, so its thread waits in one place only. The dashed object is the environment: the users, played by the tests, on the test's thread. The messages are not numbered: their order is in the sequence diagram of section 3.2, which has the same objects, and in the state machines of section 3.3.
-
+ 
+The system structure at runtime is described by a communication diagram (Figure 2): each box is an active object (`name : Class`) with its own thread and inbox, sharing no memory with the others (D1); each line is a link between two objects, labelled with the messages that the link carries, with their direction ($\downarrow$ from the upper object to the lower one, $\uparrow$ the other way). A line is not a queue: each object has a single inbox, one bounded queue that receives the messages of all its links, in the order they arrive, so its thread waits in one place only. The dashed object is the environment: the users, played by the tests, on the test's thread. The messages are not numbered: their order is in the sequence diagram of section 3.2, which has the same objects, and in the state machines of section 3.3.
+ 
 ```mermaid
 flowchart TB
     user((user))
@@ -161,14 +162,14 @@ flowchart TB
     hw1 ---|"Button, FullyOpen, Closed, Passed ↓\n↑ Motor, Light, Alarm"| fc1
     fc0 ---|"Request, Release ↓\n↑ Granted, FaultNotice"| cc
     fc1 ---|"Request, Release ↓\n↑ Granted, FaultNotice"| cc
-    cc ---|"MoveTo ↓\n↑ AtFloor, Moving"| ch
+    cc ---|"MoveTo ↓\n↑ AtFloor"| ch
     classDef env stroke-dasharray: 5 5
     class user env
 ```
-> **Figure 2.** UML communication diagram (adapted) showing the active objects in the system at runtime and the message types exchanged between them, as well as with the users. The link floor controller → cabin coordinator carries FaultNotice as well, because on E2 the coordinator notifies the floor (T13), and the floor enters Fault.
-
+> **Figure 2.** UML communication diagram (adapted) showing the active objects in the system at runtime and the message types exchanged between them, as well as with the users. The link cabin coordinator → floor controller carries FaultNotice as well, because on E2 the coordinator notifies the floor (T13), and the floor enters Fault.
+ 
 **Table 4. Messages**
-
+ 
 | # | Message | From → to | Meaning | In the log |
 | :--- | :--- | :--- | :--- | :--- |
 | 1 | `Press` | user → floor hardware | the user presses the floor's call button | not logged |
@@ -185,39 +186,39 @@ flowchart TB
 | 12 | `Granted` | cabin coordinator → floor controller | the floor now holds the cabin | `LockOut(Granted(F0))` |
 | 13 | `FaultNotice` | cabin coordinator → floor controller | on E2, tell the floor that requested the cabin that the cabin is stuck (T13); the floor latches `Fault` (T7) | `LockOut(FaultNotice(F0))` |
 | 14 | `MoveTo(f)` | cabin coordinator → cabin hardware | move the cabin to floor `f` | `LockOut(MoveTo(1))` |
-| 15 | `AtFloor(f)`, `Moving` | cabin hardware → cabin coordinator | the cabin reached `f`; it is moving | `LockIn(AtFloor(1))`, `LockIn(Moving)` |
-| 16 | `StartTimer(ms)`, `StopTimer` | floor controller / coordinator → itself | set its timer to `ms` from now, replacing any running one; stop it | `Out(F0, StartTimer(2000))`, `Out(F0, StopTimer)` |
-| 17 | `Timeout` | the component's timer → the component | the timer has run out | `In(F0, Timeout)` |
-
+| 15 | `AtFloor(f)` | cabin hardware → cabin coordinator | the cabin reached `f` | `LockIn(AtFloor(1))` |
+| 16 | `StartTimer(ms)`, `StopTimer` | floor controller / coordinator → itself | set its timer to `ms` from now, replacing any running one; stop it | floor: `Out(F0, StartTimer(2000))`, `Out(F0, StopTimer)`; coordinator: `LockOut(StartTimer(20000))`, `LockOut(StopTimer)` |
+| 17 | `Timeout` | the component's timer → the component | the timer has run out | floor: `In(F0, Timeout)`; coordinator: `LockIn(Timeout)` |
+ 
 The two floor controllers and the cabin coordinator make the controller. The **shared resource** is the cabin, held by the coordinator, with a FIFO queue of the floors waiting for it (D2). With each floor's hardware and the cabin hardware, they make up the system; only the users are outside it, and they talk only to the hardware, as in section 2.3: they press the button and go through, and see the light. The hardware passes a press on to its controller as `Button`.
-
+ 
 The floors and the coordinator use the cabin through a protocol, in section 3.1.1. This protocol is what makes P1, P2, P10 and P11 hold; the main scenario (section 3.2) and the state machines (section 3.3) specify it in full, and the tests check that the implementation follows it (`TEST.md`, criterion 3).
-
+ 
 Each floor's hardware and the cabin hardware are part of the system (D3). Here they are fakes: one thread per floor and one for the cabin, standing for both the driver and the physical device. Real drivers would replace them behind the same channels, and nothing else would change.
-
+ 
 #### 3.1.1 The cabin protocol: request, grant, release
-
+ 
 The cabin is granted to one floor at a time. The protocol has three messages and a **FIFO queue of the floors waiting**, maintained in **every non-Fault state** — not only in `Idle` — so that a request that arrives while the cabin is being served is not lost. The policy is **current-floor-first, then FIFO**:
-
+ 
 - `Request(f)`: a floor controller asks the coordinator for the cabin, when its call button is pressed and it is not already waiting.
 - `Granted(f)`: the coordinator grants the cabin to floor `f`, either because it is already there (`Idle(f)` and `Request(f)`) or because it has travelled there and arrived (`AtFloor(f)`).
-- `Release(f)`: the floor controller gives the cabin back, once and only once its landing door is confirmed closed (`Closed`). The coordinator then serves the next floor in the FIFO queue, if any (`Granted(g)` if `g` is the current floor; `MoveTo(h)` and a travel otherwise), or becomes free at `f` (`Idle(f)` when the queue is empty).
-
+- `Release(f)`: the floor controller gives the cabin back, once and only once its landing door is confirmed closed (`Closed`). The coordinator then serves the next floor in the FIFO queue, if any (`MoveTo(h)` and a travel: with two floors, the next waiting floor is always the other one), or becomes free at `f` (`Idle(f)` when the queue is empty).
+ 
 > A `Request` is ignored **if `f` is the holder, the destination of the current movement (`Moving(f)`), or already in the queue**; a `Release` from a floor that is not the holder is ignored. **In `Fault`, a `Request` is ignored and the coordinator re-sends `FaultNotice(f)`.**
-
+ 
 **Current-floor-first, then FIFO:**
-
+ 
 - When the cabin is `Idle(f)` and `Request(f)` arrives, it is served **immediately** — this is the "priority to the current floor".
 - When `Request(g)` with `g ≠ f` arrives at `Idle(f)`, the coordinator starts moving to `g` (**state `Moving(g)`; `g` is the destination, not in the queue**); any further `Request(h)` during the trip is **enqueued**, not ignored.
 - When the cabin is `Serving(f)` and `Request(g)` arrives, `g` is **enqueued**, not ignored.
 - When `Release(f)` arrives, the coordinator pops the queue: if it is empty, it goes to `Idle(f)`; if not, it serves the first waiting floor.
-
+ 
 > The net effect is: **the floor where the cabin is idle is served first; every other pending call is served in arrival order**.
-
+ 
 ### 3.2 Main scenario with internal interactions (S1)
-
+ 
 Here we expand the diagram of the main journey (J1, section 2.3) with internal participants and interactions. Other scenarios (faults, timers, several users at once) are described in words in `TEST.md`, section 2.
-
+ 
 ```mermaid
 sequenceDiagram
     actor U as user
@@ -275,17 +276,17 @@ sequenceDiagram
     F1->>CC: Release(1)
     CC->>CC: (queue empty) back to Idle(1)
 ```
-
+ 
 > **Figure 3.** UML sequence diagram showing the main scenario, S1, with the interactions inside the lift: the floors' hardware and controllers, the cabin coordinator and the cabin hardware. The user presses floor 1 while floor 0 is still closing, so floor 1 waits for the cabin, which floor 0 releases once it is closed; the cabin then travels to floor 1. The Request(1) is queued, and the Release(0) triggers a MoveTo(1). The expected log of S1 is copied from this diagram (TEST.md, section 3.3).
-
+ 
 Presses, motor and light commands, and sensor events go between a floor and its hardware; timers are self-messages, since each component keeps its own (D5). Every arrow answers one received before it: the user goes through because the light turned green, and the door closes because the user went through. A note `t = ...` beside a press gives its time.
-
+ 
 ### 3.3 State machines
-
+ 
 The state machines describe how each relevant component behaves. In the code, each is a decision function: given the state and a message, it returns the next state and what to do, with no I/O, threads or clock; the component's thread does what was decided (D4). The code can then be reviewed against the diagram, transition by transition.
-
+ 
 #### M1: Floor controller
-
+ 
 ```mermaid
 stateDiagram
     direction LR
@@ -303,11 +304,11 @@ stateDiagram
     }
 ```
 > **Figure 4.** UML state machine diagram M1, of a floor controller: its 9 transitions, T1 to T9, each labelled with its id, then event / actions. Every other event is ignored (D6), and `Fault` is latched (D7).
-
+ 
 `Fault` is latched (D7). All other messages with no transition are ignored (D6). In particular, a press while the door is opening, open or closing is ignored, for simplicity: a user who arrives while the door is closing must press again once it is closed. A press while `Waiting` is also ignored, because the floor already has a pending `Request` in the coordinator's queue (E3). The arrival timer (`ARRIVAL_TIMEOUT`) belongs to the coordinator (D10), not to the floor: on E2 the coordinator sends `FaultNotice`, and the floor enters `Fault` and sounds the siren.
-
+ 
 #### M2: Cabin coordinator
-
+ 
 ```mermaid
 stateDiagram
     direction LR
@@ -320,19 +321,19 @@ stateDiagram
         Moving(g) --> Serving(g): T12 AtFloor(g) / StopTimer, Granted(g)
         Moving(g) --> Fault: T13 Timeout / FaultNotice(g)
         next --> Idle(f): T14 [queue empty]
-        next --> Moving(h): T15 MoveTo(h), dequeue(h), StartTimer(ARRIVAL_TIMEOUT)
+        next --> Moving(h): T15 [queue not empty] / MoveTo(h), dequeue(h), StartTimer(ARRIVAL_TIMEOUT)
         Fault --> Fault: T16 Request(d) / FaultNotice(d)
         Serving(f) --> Serving(f): T20 Request(g) [g ≠ f, g ∉ queue] / enqueue(g)
         Moving(g) --> Moving(g): T21 Request(h) [h ≠ g, h ∉ queue] / enqueue(h)
     }
 ```
-> **Figure 5.** UML state machine diagram M2, of the cabin coordinator: the cabin is free at a floor, or serving, or moving, or in fault. A release (T14 or T15) goes through a choice, on whether a floor is waiting. In `Fault` it keeps raising the alarm on every new request (T16) and ignores releases.
-
+> **Figure 5.** UML state machine diagram M2, of the cabin coordinator: the cabin is free at a floor, or serving, or moving, or in fault. A release, `Release(f)` from the holder, has no id of its own: it goes through a choice, on whether a floor is waiting, and takes T14 or T15. In `Fault` it keeps raising the alarm on every new request (T16) and ignores releases.
+ 
 **Variables:** `holder`, the floor that has the cabin (in the code it is part of the state, `Serving(floor)`), and `queue`, the waiting floors in FIFO order, empty when `Idle`. A `Request` from the holder or from a floor already in the queue, and a `Release` from a floor that is not the holder, are ignored (D6). Correct floors never send these (a floor asks again only after releasing), but the coordinator does not rely on it: a floor queued twice would be granted the cabin again without asking, ignore it, and keep it for ever.
-
-
+ 
+ 
 #### M3: Cabin hardware (fake)
-
+ 
 ```mermaid
 stateDiagram
     direction LR
@@ -344,13 +345,13 @@ stateDiagram
     }
 ```
 > **Figure 6.** UML state machine diagram M3, of the cabin hardware (fake): the cabin is at a floor, or moving, or stuck (a fault injected by the scenario).
-
+ 
 ### 3.4 Implementation modules and dependencies
-
+ 
 Each implementation module is a module in Python (a file), with the same name (`floor_controller.py`, `cabin_coordinator.py`, `floor_hardware.py`, `cabin_hardware.py`, `run_context.py`, `messages.py`, `goods_lift.py`); so are the functions (`on_input`). 
-
+ 
 A dashed arrow means "uses". These are the modules of the system; the test driver, which uses `GoodsLift` from outside, is in `TEST.md`, section 3.1.
-
+ 
 ```mermaid
 flowchart TB
     subgraph modules [" "]
@@ -372,12 +373,12 @@ flowchart TB
     msg["Messages"]
     modules -.-> msg
 ```
-
+ 
 > **Figure 7.** UML-style dependency diagram of the modules of the system (files in Python): a dashed arrow means "uses". Every module in the box uses `Messages`, the vocabulary they share.
-
-
+ 
+ 
 **Table 5. Implementation modules**
-
+ 
 | Module | Responsibility | Exposes |
 | :--- | :--- | :--- |
 | `GoodsLift` | starts the system: creates the queues between the six components, starts their threads, and stops them; knows nothing of the users. The queues are the components' only link: bounded and blocking, and safe for many threads (`queue.Queue(maxsize=QUEUE)`) | `start(timing, hardware_config, context)`; its inputs and outputs for the users, the floors' hardware inboxes (`Press`, `Pass`) and the lights and sirens; `stop()` |
@@ -387,13 +388,13 @@ flowchart TB
 | `CabinHardware` | fake driver of the cabin's motor and position sensors; makes the cabin stuck when the scenario says so (D3) | `TRAVEL`; `Fault`; `Config`; `run`, its thread |
 | `RunContext` | what the threads of one run share, and helpers for queues and threads. The event log is under a lock (`threading.Lock`), with the time read inside it, so the log is in time order; the clock's start never changes; the stop flag is a `threading.Event`, set by `GoodsLift.stop` and read by every thread at least every `POLL` | `now`, `log`, `stop`, `stopped`, `run` (the finished log); `send`; `POLL`, `QUEUE`; `queue`, `receive`, `join` |
 | `Messages` | the shared vocabulary: every message of section 3.1, and the log entry; immutable data, with no behaviour; depends on nothing | `Floor`, `Motion`, `Light`; the messages `FloorIn`, `FloorOut`, `HardwareIn`, `LockIn`, `LockOut` (`Granted`, **`FaultNotice`**), `Signal`; the log entry `Entry` |
-
+ 
 Apart from the queues and the `RunContext`, nothing is shared between threads (D1). Each component's `run` is its thread, started by `GoodsLift.start` and ended by `GoodsLift.stop`. Every message, internal ones included, is logged with its time in the `RunContext` (D8), and the floors and the coordinator are given their times when the lift starts (D9).
-
+ 
 ### 3.5 Summary of design decisions
-
+ 
 **Table 6. Summary of design decisions and their rationale**
-
+ 
 | # | Decision | Rationale | Serves |
 | :--- | :--- | :--- | :--- |
 | **D1** | The lift controller is implemented by active objects (two floor controllers, one cabin coordinator, two floor hardware, one cabin hardware), each with its own thread and inbox; they share no memory and only exchange messages. | no data races; each component can be understood and reviewed alone | P1 to P11 |
