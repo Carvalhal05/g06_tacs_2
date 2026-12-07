@@ -1,0 +1,35 @@
+# S1: complete log. Cabin idle at floor 0; floor 1 is pressed while floor 0 is closing.
+c0: In(F0, Button)
+Out(F0, Request)
+LockOut(Granted(F0))                                    # T10: the cabin is at floor 0
+Out(F0, Motor(Open))
+Out(F0, StartTimer(2000))
+In(F0, FullyOpen)
+o0: Out(F0, Light(Green))       within 35000 of c0      # P3: CALL_RESPONSE_LIMIT
+Out(F0, StartTimer(30000))
+In(F0, Passed)
+Out(F0, Light(Red))
+Out(F0, Motor(Close))           within 30000 of o0      # P6: MAX_OPEN (P7: only after Passed)
+Out(F0, StartTimer(2000))
+c1: In(F1, Button)
+Out(F1, Request)                                        # T20: queued, floor 0 holds the cabin
+In(F0, Closed)
+Out(F0, StopTimer)
+r0: Out(F0, Release)
+m1: LockOut(MoveTo(1))          within 3000 of r0       # T15; P9: GRANT_LIMIT
+LockOut(StartTimer(20000))
+LockIn(AtFloor(1))              within 20000 of m1      # T12; P4: ARRIVAL_TIMEOUT
+LockOut(StopTimer)
+LockOut(Granted(F1))
+Out(F1, Motor(Open))
+Out(F1, StartTimer(2000))
+In(F1, FullyOpen)
+o1: Out(F1, Light(Green))       within 35000 of c1      # P3: CALL_RESPONSE_LIMIT
+Out(F1, StartTimer(30000))
+In(F1, Passed)
+Out(F1, Light(Red))
+Out(F1, Motor(Close))           within 30000 of o1      # P6: MAX_OPEN
+Out(F1, StartTimer(2000))
+In(F1, Closed)
+Out(F1, StopTimer)
+Out(F1, Release)                                        # T14: queue empty, Idle(1)
