@@ -5,9 +5,20 @@ the specification disagree, or the two documents do, stop and say so, and do
 not change a property to make a test pass. Propose changes to these documents,
 but do not edit them unless asked.
 
+## Setup
+
+Python 3.12 or later; pytest runs the tests, and ruff and mypy check the code.
+Install them once, in `.venv`, and activate it in every new shell:
+
+```
+python3.12 -m venv .venv
+source .venv/bin/activate       # Windows: .venv\Scripts\activate
+python -m pip install pytest ruff mypy
+```
+
 ## Architecture
 
-Package `goods_lift`, Python 3.12 or later. The tests use pytest.
+Package `goods_lift`.
 
 - `goods_lift/floor_controller.py` and `goods_lift/cabin_coordinator.py`: one
   component each. `on_input` only decides (no I/O, threads or clock); `run` is
@@ -24,7 +35,8 @@ Package `goods_lift`, Python 3.12 or later. The tests use pytest.
   of the scenario.
 - `goods_lift/floor_hardware.py` and `goods_lift/cabin_hardware.py`: fake
   hardware, one thread per floor and one for the cabin. Part of the system, in
-  place of real drivers (D3); it never decides for the controller.
+  place of real drivers (D3); it never decides for the controller. The cabin's
+  has an `on_input` too, for its state machine (M3).
 - `goods_lift/run_context.py`: clock, event log (under a `threading.Lock`) and
   stop flag (a `threading.Event`). Nothing else is shared.
 - `tests/test_goods_lift.py`: the system test, which runs every scenario file,
@@ -44,13 +56,19 @@ Every change keeps these rules:
 
 - The cabin protocol (D2; `SPEC.md`, section 3.1.1): a floor opens its door
   only after `Granted`, and sends `Release` only after `Closed`; only the
-  coordinator sends `MoveTo`; floors talk only to the coordinator. P1, P2 and
-  P11 depend on it.
+  coordinator sends `MoveTo`; floors talk only to the coordinator. P1, P2, P10
+  and P11 depend on it.
 - The controller uses only the real clock. Running faster than real time is
   the test driver's job: it gives shorter times, speeds up the environment the
   same way, and converts the log back.
-- Every message is logged, in the format of `SPEC.md`, Table 4. `StartTimer` is
-  logged before the deadline is set: the `after` bounds rely on it.
+- The log holds every message to or from a floor controller or the coordinator,
+  once, in the form of `SPEC.md`, Table 4 (the coordinator's timer: `TEST.md`,
+  section 3.3). A message from one of them to another is logged by its sender
+  only. Messages between the users and the hardware are not logged.
+  `StartTimer` is logged before the deadline is set: the `after` bounds rely on
+  it.
+- The airlock's test drops every `LockIn` from the log. Do not copy that: here,
+  `LockIn(AtFloor(f))` and `LockIn(Timeout)` are in the expected logs.
 
 ## Conventions
 
@@ -60,12 +78,17 @@ Every change keeps these rules:
 - Test first: each task starts from a scenario that fails (its file and
   expected log, from the specification), in the order of `TEST.md`, section 2.
   Implement just enough for it to pass, then refactor with every scenario
-  passing.
+  passing. The first task comes before any scenario: build the skeleton of the
+  system, the log and the test driver. It is done when S1 runs, and fails only
+  because the behaviour is missing.
 - An expected log is written from the specification: the main scenario's
   sequence diagram in `SPEC.md`, or the scenario's description in `TEST.md`;
-  never from the program's output. The students write it, or a session that
-  has not seen the code drafts it and they review it. Never edit one to make a
-  test pass: if a test shows they differ, stop and say so.
+  never from the program's output.
+- The expected logs and the safety checks (`tests/safety.py`) judge the code.
+  The students write them, or a session that has not seen the code drafts them
+  and they review them. Never make a test pass by editing one of them, changing
+  a scenario file or raising `SLACK`: if they disagree with the code, stop and
+  say so.
 - A time bound in an expected log (`after 2000 of t1`, `within 2000 of t1`) is
   a required time of `SPEC.md`, named in a comment (`# P5: DOOR_TIMEOUT`).
 - Tests on threads keep wide margins: no scenario may depend on the order of
@@ -99,12 +122,7 @@ and follow it:
 | `derive-expected-log` | writing an expected log, in a session that has not seen the code |
 | `review-state-machine` | after changing an `on_input` |
 
-Matt Pocock's skills (<https://github.com/mattpocock/skills>) also help, where
-they are installed: `tdd` to make a failing scenario pass, `diagnosing-bugs`
-for a scenario that fails unexpectedly or only sometimes, `code-review` for a
-branch before it is merged (its spec is `SPEC.md`; its standards, this file),
-and `pr` for the text of a pull request. Where a skill and this file differ,
-this file decides.
+Where a skill and this file differ, this file decides.
 
 ## Forbidden
 
@@ -121,4 +139,4 @@ this file decides.
   `queue.Empty` and `queue.Full`
 - `# type: ignore` or `# noqa` to silence a check (fix what it reports)
 - any library beyond the standard one and pytest, without the teachers'
-  approval
+  approval (ruff and mypy are tools: the code never imports them)

@@ -1,0 +1,8 @@
+[project]
+name = "goods-lift"
+version = "0.1.0"
+requires-python = ">=3.12"
+
+# tracecheck/ is the teachers' tool, used as it is.
+[tool.ruff]
+extend-exclude = ["tracecheck"]
