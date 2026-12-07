@@ -1,0 +1,159 @@
+"""The cabin coordinator: the state machine M2 (SPEC.md, section 3.3) and its thread.
+
+It holds the cabin, the shared resource, and the FIFO queue of the floors
+waiting for it (D2). `on_input` only decides, with no I/O, threads or clock
+(D4); `run` is the coordinator's thread, and does what was decided, with its
+own timer (D5).
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from queue import Queue
+from typing import ClassVar
+
+from goods_lift.messages import (
+    AtFloor,
+    FaultNotice,
+    Floor,
+    FloorOut,
+    Granted,
+    LockIn,
+    LockOut,
+    MoveTo,
+    Signal,
+    StartTimer,
+    ToCabin,
+    ToCoordinator,
+    ToFloor,
+)
+from goods_lift.run_context import RunContext
+
+# Required times (SPEC.md, section 2.2), in ms.
+ARRIVAL_TIMEOUT = 20_000  # P4: a trip not confirmed by then raises the alarm
+GRANT_LIMIT = 3_000  # P9: after a Release, the next waiting floor is served within it
+
+
+# The states of M2. `queue` holds the waiting floors, first come first, and is
+# empty when Idle (D2); the destination of a trip is not in it.
+
+
+@dataclass(frozen=True)
+class Idle:
+    """The cabin is free, stopped at `floor`."""
+
+    floor: Floor
+
+
+@dataclass(frozen=True)
+class Serving:
+    """`floor` holds the cabin, stopped there: the holder."""
+
+    floor: Floor
+    queue: tuple[Floor, ...] = ()
+
+
+@dataclass(frozen=True)
+class Moving:
+    """The cabin is travelling to `floor`, which will hold it."""
+
+    floor: Floor
+    queue: tuple[Floor, ...] = ()
+
+
+@dataclass(frozen=True)
+class Fault:
+    """Latched: the cabin is stuck (E2), and the queue was discarded (D15)."""
+
+
+type State = Idle | Serving | Moving | Fault
+
+INITIAL: State = Idle(Floor.F0)  # the cabin starts at floor 0 (TEST.md, section 2)
+
+
+@dataclass(frozen=True)
+class Timing:
+    """The coordinator's times, in ms, given when the lift starts (D9)."""
+
+    arrival_timeout: int
+
+    SPEC: ClassVar["Timing"]  # the required times of SPEC.md
+
+
+Timing.SPEC = Timing(arrival_timeout=ARRIVAL_TIMEOUT)
+
+# A floor's `Request` and `Release` arrive as `FloorOut(floor, Signal.REQUEST)`
+# and `FloorOut(floor, Signal.RELEASE)`, as the floor logs them.
+type Input = FloorOut | AtFloor | Signal
+type Output = Granted | FaultNotice | MoveTo | StartTimer | Signal
+
+
+def on_input(
+    state: State, message: Input, timing: Timing
+) -> tuple[State, tuple[Output, ...]]:
+    """The next state, and the outputs in the order of M2, for `message` in `state`.
+
+    Still to implement, one `case` each (TEST.md, section 2):
+    T10 Idle(f), Request(f) / Granted(f) -> Serving(f)
+    T11 Idle(f), Request(g) [g != f] / MoveTo(g), StartTimer(ARRIVAL_TIMEOUT)
+        -> Moving(g)
+    T12 Moving(g), AtFloor(g) / StopTimer, Granted(g) -> Serving(g)
+    T13 Moving(g), Timeout / FaultNotice(g) -> Fault (queue discarded, D15)
+    T14 Serving(f), Release(f) [queue empty] -> Idle(f)
+    T15 Serving(f), Release(f) [queue not empty] / MoveTo(h), dequeue(h),
+        StartTimer(ARRIVAL_TIMEOUT) -> Moving(h)
+    T16 Fault, Request(d) / FaultNotice(d) -> Fault
+    T20 Serving(f), Request(g) [g != f, g not queued] / enqueue(g) -> Serving(f)
+    T21 Moving(g), Request(h) [h != g, h not queued] / enqueue(h) -> Moving(g)
+    """
+    match state, message:
+        case _:  # D6: every message with no transition is ignored
+            return state, ()
+
+
+# Implements: D4, D5, D8, D9, D10
+def run(
+    *,
+    timing: Timing,
+    inbox: Queue[ToCoordinator],
+    floors: Mapping[Floor, Queue[ToFloor]],
+    cabin: Queue[ToCabin],
+    context: RunContext,
+) -> None:
+    """The coordinator's thread, until the stop flag is set.
+
+    It logs every message it receives from the cabin and from its timer, and
+    every message it sends; a floor's `Request` and `Release` are logged by
+    the floor, which sends them. A `StartTimer` is logged before its deadline
+    is set, so that the timeout is never logged too early.
+    """
+    state = INITIAL
+    deadline: int | None = None  # the timer: a time of context.now(), or None
+    while not context.stopped():
+        message: Input
+        if deadline is not None and context.now() >= deadline:
+            deadline = None
+            message = Signal.TIMEOUT
+        else:
+            received = context.receive(inbox, deadline)
+            if received is None:
+                continue
+            message = received
+        match message:
+            case FloorOut():
+                pass  # logged by the floor, its sender
+            case _:
+                context.log(LockIn(message))
+        state, outputs = on_input(state, message, timing)
+        for output in outputs:
+            context.log(LockOut(output))
+            match output:
+                case StartTimer(ms):
+                    deadline = context.now() + ms
+                case Signal.STOP_TIMER:
+                    deadline = None
+                case Granted(floor) | FaultNotice(floor):
+                    context.send(floors[floor], output)
+                case MoveTo():
+                    context.send(cabin, output)
+                case _:
+                    raise ValueError(f"the coordinator cannot send {output}")

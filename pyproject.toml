@@ -3,6 +3,25 @@ name = "goods-lift"
 version = "0.1.0"
 requires-python = ">=3.12"
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = ["-rP"]  # show what passing tests print: how often each alternative matched
+
 # tracecheck/ is the teachers' tool, used as it is.
 [tool.ruff]
 extend-exclude = ["tracecheck"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["goods_lift", "tests"]
+exclude = ["^tracecheck/", "^build/"]
+
+# The teachers' tool has no annotations: its functions are used as Any.
+[[tool.mypy.overrides]]
+module = ["tracecheck", "tracecheck.*"]
+follow_imports = "skip"
