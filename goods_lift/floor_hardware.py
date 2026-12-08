@@ -13,6 +13,7 @@ never confirmed, as the scenario says (E1).
 from dataclasses import dataclass
 from enum import Enum
 from queue import Queue
+from typing import assert_never
 
 from goods_lift.messages import (
     Floor,
@@ -97,5 +98,5 @@ def run(
                 context.send(users, Shown(floor, light))
             case Signal.ALARM:
                 context.send(users, Shown(floor, Signal.ALARM))
-            case _:
-                raise ValueError(f"floor hardware cannot handle {message}")
+            case _ as unreachable:
+                assert_never(unreachable)

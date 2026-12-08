@@ -9,7 +9,7 @@ own timer (D5).
 from collections.abc import Mapping
 from dataclasses import dataclass
 from queue import Queue
-from typing import ClassVar
+from typing import ClassVar, Literal, assert_never
 
 from goods_lift.messages import (
     AtFloor,
@@ -85,8 +85,8 @@ Timing.SPEC = Timing(arrival_timeout=ARRIVAL_TIMEOUT)
 
 # A floor's `Request` and `Release` arrive as `FloorOut(floor, Signal.REQUEST)`
 # and `FloorOut(floor, Signal.RELEASE)`, as the floor logs them.
-type Input = FloorOut | AtFloor | Signal
-type Output = Granted | FaultNotice | MoveTo | StartTimer | Signal
+type Input = FloorOut | AtFloor | Literal[Signal.TIMEOUT]
+type Output = Granted | FaultNotice | MoveTo | StartTimer | Literal[Signal.STOP_TIMER]
 
 
 # Implements: T10, T11, T12, T13, T14, T15, T16, T20, T21, J1, J2, J4, J5, A2, E2,
@@ -184,5 +184,5 @@ def run(
                     context.send(floors[floor], output)
                 case MoveTo():
                     context.send(cabin, output)
-                case _:
-                    raise ValueError(f"the coordinator cannot send {output}")
+                case _ as unreachable:
+                    assert_never(unreachable)

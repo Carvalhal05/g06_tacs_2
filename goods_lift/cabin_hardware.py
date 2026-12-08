@@ -10,6 +10,7 @@ scenario says (E2).
 
 from dataclasses import dataclass
 from queue import Queue
+from typing import Literal, assert_never
 
 from goods_lift.messages import (
     AtFloor,
@@ -67,7 +68,7 @@ type State = At | MovingTo | Stuck
 
 INITIAL: State = At(Floor.F0)  # the cabin starts at floor 0 (TEST.md, section 2)
 
-type Input = MoveTo | Signal | Fault
+type Input = MoveTo | Literal[Signal.TIMEOUT] | Fault
 type Output = StartTimer | AtFloor
 
 
@@ -120,6 +121,8 @@ def run(
                     started = True
                 case AtFloor():
                     context.send(coordinator, output)
+                case _ as unreachable:
+                    assert_never(unreachable)
         if started and config.fault is not None and config.fault.trip == trips:
             state, _ = on_input(state, config.fault, config.travel)  # T19
             deadline = None
