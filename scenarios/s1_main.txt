@@ -1,0 +1,4 @@
+# S1: main scenario (J1, J5, A2; P1, P2, P3, P6, P7, P9, P11), as in SPEC.md, Figure 3
+walk = 1000
+cross = 500
+user 1 at 0 through 0 1

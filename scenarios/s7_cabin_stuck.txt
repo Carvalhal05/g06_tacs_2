@@ -1,0 +1,4 @@
+# S7: cabin stuck while travelling (J2, E2; P4, P10)
+stuck = cabin 1               # the cabin's 1st trip never arrives
+user 1 at 0 through 1
+user 2 at 25000 through 0     # the coordinator is already in Fault

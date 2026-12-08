@@ -36,7 +36,8 @@ The tests are adequate when:
    is repeated after every change to a state machine or its code.
 4. **Concurrency.** S8 runs 10 times, to exercise competing calls at both
    floors: every run must match one of the two outcomes allowed by D14 (D17),
-   and how often each happened is reported.
+   and how often each happened is reported. S9 also runs 10 times, since the
+   two floors' alarms may be logged in three orders.
 5. **One command.** `pytest` runs every test, and `ruff check .` and `mypy .`
    report no warnings (README.md).
  
@@ -68,6 +69,7 @@ are listed in the order they are implemented.
 | S5 | Landing door stuck while opening (J1, E1; P5, P10) | Floor 0 is granted the cabin and starts opening its door, which never confirms it is fully open: on `DOOR_TIMEOUT` it raises the alarm and latches `Fault`, keeping the cabin. A later call at floor 1 is queued and never served. | user 1 at 0 through 0; user 2 at 5000 through 1; floor 0's 1st door movement never confirmed | all of it: floor 0 opens, times out `DOOR_TIMEOUT` later, alarm; floor 1's `Request`; nothing after | T8 |
 | S6 | Landing door stuck while closing (J1, E1; P2, P5, P10) | As S1 until the user has gone through floor 0 and pressed floor 1, which is queued; floor 0's door never confirms it has closed, so on `DOOR_TIMEOUT` it raises the alarm and keeps the cabin: floor 1 never opens. | as S1; floor 0's 2nd door movement (its first closing) never confirmed | the end: floor 0 starts closing, floor 1 is queued, floor 0 times out `DOOR_TIMEOUT` later and raises the alarm; nothing after | T9 |
 | S7 | Cabin stuck while travelling (J2, E2; P4, P10) | A user calls at floor 1; the cabin never arrives. On `ARRIVAL_TIMEOUT` the coordinator latches `Fault` and sends `FaultNotice` to floor 1, which raises the alarm. A later call at floor 0 gets `FaultNotice` at once, and floor 0 raises the alarm too. No door ever opens. | user 1 at 0 through 1; user 2 at 25000 through 0; the cabin's 1st trip never arrives | all of it | T19; T13, T16; T7 |
+| S9 | Cabin stuck with a floor queued (J2, J5, E2; P4, P10), regression | As S3 until floor 0 is queued during the trip to floor 1; then the cabin never arrives. On `ARRIVAL_TIMEOUT` the coordinator latches `Fault` and sends `FaultNotice` to floor 1, the destination, and then to floor 0, the queued floor (D15): both raise the alarm. Found in S7's review: before D15 was fixed, floor 0 was dropped with no alarm and waited for ever. | as S3; the cabin's 1st trip never arrives | all of it; the two floors' alarms may be logged in three orders, so the expected log has three alternatives | none (T13 changed) |
 | S8 | Two users at the same time, one at each floor (J4; P1, P2, P8, P9, P11) | User 1 at floor 0 and user 2 at floor 1 press at the same instant, so the requests race to the coordinator. If floor 0 wins: it is served at once (T10), floor 1 is queued (T20) and served after a trip. If floor 1 wins: the cabin travels to floor 1 (T11), floor 0 is queued during the trip (T21), and is served after the trip back. Two door cycles, one at a time. | user 1 at 0 through 0; user 2 at 0 through 1; run 10 times | one of two alternatives; how often each happened is reported | none |
  
 To test more, add a scenario file and its expected log: one test runs every
@@ -80,7 +82,7 @@ T1 to T9 of the floor controller (M1), T10 to T16, T20 and T21 of the cabin
 coordinator (M2, the `Release` into the choice included), and T17 to T19 of
 the cabin hardware (M3). Every state is reached: `Fault` of a floor by S5, S6
 (holding the cabin, D11) and S7 (not holding it); `Fault` of the coordinator
-and of the cabin hardware only by S7. S8 adds no transition; it adds a
+and of the cabin hardware only by S7 and S9 (S9 is the only scenario that takes T13 with a floor queued). S8 adds no transition; it adds a
 journey and concurrency, and it does not rely on chance for coverage: T20 and
 T21 are also taken deterministically by S1 and S3. The coverage is designed,
 not measured by the tests, but the expected logs check it: each names the
@@ -93,10 +95,10 @@ would fail.
 |---|---|
 | J1, J2, J3, J4, J5 | S1; S2, S3, S7; S2; S8; S1, S3 |
 | A1, A2 | S4; S1, S3 |
-| E1, E2, E3 | S5, S6; S7; S2 |
-| P1, P2, P8, P10, P11 (safety) | every scenario, over the whole log (section 3.1); in the expected logs, P1 by every `Motor(Open)` following the cabin's arrival at that floor, P2 and P11 by every `MoveTo` and `Granted` following the other floor's `Closed`, P10 by S5, S6 and S7 ending with no opening |
+| E1, E2, E3 | S5, S6; S7, S9; S2 |
+| P1, P2, P8, P10, P11 (safety) | every scenario, over the whole log (section 3.1); in the expected logs, P1 by every `Motor(Open)` following the cabin's arrival at that floor, P2 and P11 by every `MoveTo` and `Granted` following the other floor's `Closed`, P10 by S5, S6, S7 and S9 ending with no opening |
 | P3 (`CALL_RESPONSE_LIMIT`) | S1, S2, S3: `Button` to `Light(Green)` |
-| P4 (`ARRIVAL_TIMEOUT`) | in time: S1, S2, S3 (`AtFloor` within it, no alarm); stuck: S7 (`Timeout` neither before nor after it) |
+| P4 (`ARRIVAL_TIMEOUT`) | in time: S1, S2, S3 (`AtFloor` within it, no alarm); stuck: S7, S9 (`Timeout` neither before nor after it) |
 | P5 (`DOOR_TIMEOUT`) | in time: S1 to S4 (complete logs, no alarm); stuck: S5, S6 (`Timeout` neither before nor after it) |
 | P6, P7 (`MAX_OPEN`) | S1, S2, S3 (closing after `Passed`, within `MAX_OPEN`); S4 (closing on `Timeout`, neither before nor after `MAX_OPEN`) |
 | P9 (`GRANT_LIMIT`) | S1, S3, S8: `Release` to the coordinator's next `MoveTo` |
@@ -252,7 +254,7 @@ In(F0, Timeout)             after 2000 of t1  within 2000 of t1    # P5: DOOR_TI
 Out(F0, Alarm)
 ```
  
-A scenario whose expected log has alternatives (S8) runs 10 times, the others
+A scenario whose expected log has alternatives (S8, S9) runs 10 times, the others
 once; `REPEAT=n pytest` runs each n times. The scenarios run one after the
 other, so that they do not delay each other's threads. For each, the test
 writes the actual log to `build/scenarios/<name>.actual.txt`, in the format of

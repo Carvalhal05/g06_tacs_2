@@ -1,0 +1,69 @@
+# S8, alternative a: floor 0's Request reaches the coordinator first (T10, then T20).
+# The presses, the Requests and the first decision may be logged in any order: skipped.
+...
+LockOut(Granted(F0))
+...
+In(F0, FullyOpen)
+Out(F0, Light(Green))
+Out(F0, StartTimer(30000))
+In(F0, Passed)
+Out(F0, Light(Red))
+Out(F0, Motor(Close))
+Out(F0, StartTimer(2000))
+In(F0, Closed)
+Out(F0, StopTimer)
+r0: Out(F0, Release)
+m1: LockOut(MoveTo(1))          within 3000 of r0       # T15; P9: GRANT_LIMIT
+LockOut(StartTimer(20000))
+LockIn(AtFloor(1))              within 20000 of m1      # P4: ARRIVAL_TIMEOUT
+LockOut(StopTimer)
+LockOut(Granted(F1))
+Out(F1, Motor(Open))
+Out(F1, StartTimer(2000))
+In(F1, FullyOpen)
+Out(F1, Light(Green))
+Out(F1, StartTimer(30000))
+In(F1, Passed)
+Out(F1, Light(Red))
+Out(F1, Motor(Close))
+Out(F1, StartTimer(2000))
+In(F1, Closed)
+Out(F1, StopTimer)
+Out(F1, Release)
+or
+# S8, alternative b: floor 1's Request reaches the coordinator first (T11, then T21).
+...
+b1: LockOut(MoveTo(1))
+...
+LockIn(AtFloor(1))              within 20000 of b1      # P4: ARRIVAL_TIMEOUT
+LockOut(StopTimer)
+LockOut(Granted(F1))
+Out(F1, Motor(Open))
+Out(F1, StartTimer(2000))
+In(F1, FullyOpen)
+Out(F1, Light(Green))
+Out(F1, StartTimer(30000))
+In(F1, Passed)
+Out(F1, Light(Red))
+Out(F1, Motor(Close))
+Out(F1, StartTimer(2000))
+In(F1, Closed)
+Out(F1, StopTimer)
+b2: Out(F1, Release)
+b3: LockOut(MoveTo(0))          within 3000 of b2       # T15; P9: GRANT_LIMIT
+LockOut(StartTimer(20000))
+LockIn(AtFloor(0))              within 20000 of b3      # P4: ARRIVAL_TIMEOUT
+LockOut(StopTimer)
+LockOut(Granted(F0))
+Out(F0, Motor(Open))
+Out(F0, StartTimer(2000))
+In(F0, FullyOpen)
+Out(F0, Light(Green))
+Out(F0, StartTimer(30000))
+In(F0, Passed)
+Out(F0, Light(Red))
+Out(F0, Motor(Close))
+Out(F0, StartTimer(2000))
+In(F0, Closed)
+Out(F0, StopTimer)
+Out(F0, Release)

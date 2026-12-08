@@ -1,0 +1,3 @@
+# S4: the user is slower than MAX_OPEN (J1, A1; P6, P7)
+walk = 35000
+user 1 at 0 through 0

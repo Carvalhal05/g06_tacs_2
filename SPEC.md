@@ -39,7 +39,7 @@ This section describes what the goods lift does for its users: the journeys they
 | **A1** | A user is too slow to go through an open door. | The door closes on its own after `MAX_OPEN`; the user must call again. |
 | **A2** | A user calls while the cabin is busy at the other floor (serving it or travelling to it)| The call is **queued** (not ignored) and served in FIFO order after the current holder releases. If the floor already has a pending request, the new press is ignored. |
 | **E1** | A landing door gets stuck while opening or closing, because it is broken or because something or someone blocks it. | The lift raises the alarm at that floor, and latches `Fault`: the cabin is kept at that floor (`Release` is never sent), so any queued requests remain unserved and the other floor stays closed until reset. |
-| **E2** | The cabin gets stuck while travelling (the motor does not move it). | After `ARRIVAL_TIMEOUT`, the lift raises the alarm at the floor that requested it, and latches `Fault`: the pending request stays pending, and the other floor stays closed until reset. Any queued requests are **discarded**. |
+| **E2** | The cabin gets stuck while travelling (the motor does not move it). | After `ARRIVAL_TIMEOUT`, the lift raises the alarm at the floor that requested it and at every floor queued, and latches `Fault`: the pending request stays pending, and the other floor stays closed until reset. Any queued requests are **discarded**, once their floors have been told. |
 | **E3** | A floor is already waiting (its request is in the queue), and its `Button` is pressed again. | The new press is ignored: one pending request per floor. |
  
 ### 2.2 Non-functional requirements: temporal properties
@@ -166,7 +166,7 @@ flowchart TB
     classDef env stroke-dasharray: 5 5
     class user env
 ```
-> **Figure 2.** UML communication diagram (adapted) showing the active objects in the system at runtime and the message types exchanged between them, as well as with the users. The link cabin coordinator → floor controller carries FaultNotice as well, because on E2 the coordinator notifies the floor (T13), and the floor enters Fault.
+> **Figure 2.** UML communication diagram (adapted) showing the active objects in the system at runtime and the message types exchanged between them, as well as with the users. The link cabin coordinator → floor controller carries FaultNotice as well, because on E2 the coordinator notifies the floor that requested the cabin and every floor queued (T13), and each enters Fault.
  
 **Table 4. Messages**
  
@@ -184,7 +184,7 @@ flowchart TB
 | 10 | `Alarm` | floor controller → floor hardware | sound the siren | `Out(F0, Alarm)` |
 | 11 | `Request`, `Release` | floor controller → cabin coordinator | ask for the cabin; give it back | `Out(F0, Request)`, `Out(F0, Release)` |
 | 12 | `Granted` | cabin coordinator → floor controller | the floor now holds the cabin | `LockOut(Granted(F0))` |
-| 13 | `FaultNotice` | cabin coordinator → floor controller | on E2, tell the floor that requested the cabin that the cabin is stuck (T13); the floor latches `Fault` (T7) | `LockOut(FaultNotice(F0))` |
+| 13 | `FaultNotice` | cabin coordinator → floor controller | on E2, tell the floor that requested the cabin, and every floor queued, that the cabin is stuck (T13); each floor latches `Fault` (T7) | `LockOut(FaultNotice(F0))` |
 | 14 | `MoveTo(f)` | cabin coordinator → cabin hardware | move the cabin to floor `f` | `LockOut(MoveTo(1))` |
 | 15 | `AtFloor(f)` | cabin hardware → cabin coordinator | the cabin reached `f` | `LockIn(AtFloor(1))` |
 | 16 | `StartTimer(ms)`, `StopTimer` | floor controller / coordinator → itself | set its timer to `ms` from now, replacing any running one; stop it | floor: `Out(F0, StartTimer(2000))`, `Out(F0, StopTimer)`; coordinator: `LockOut(StartTimer(20000))`, `LockOut(StopTimer)` |
@@ -246,7 +246,7 @@ sequenceDiagram
     F0->>H0: Motor(Close)
     F0->>F0: StartTimer(DOOR_TIMEOUT)
     H0->>U: Red
-    Note left of U: t = 1 500ms (while floor 0 is closing)
+    Note left of U: t ≈ 2 500ms (while floor 0 is closing)
     U->>H1: Press
     H1->>F1: Button
     F1->>CC: Request(1)
@@ -319,7 +319,7 @@ stateDiagram
         Idle(f) --> Moving(g): T11 Request(g) [g ≠ f] / MoveTo(g), StartTimer(ARRIVAL_TIMEOUT)
         Serving(f) --> next: Release(f)
         Moving(g) --> Serving(g): T12 AtFloor(g) / StopTimer, Granted(g)
-        Moving(g) --> Fault: T13 Timeout / FaultNotice(g)
+        Moving(g) --> Fault: T13 Timeout / FaultNotice(g), FaultNotice(h) for each h in queue
         next --> Idle(f): T14 [queue empty]
         next --> Moving(h): T15 [queue not empty] / MoveTo(h), dequeue(h), StartTimer(ARRIVAL_TIMEOUT)
         Fault --> Fault: T16 Request(d) / FaultNotice(d)
@@ -411,6 +411,6 @@ Apart from the queues and the `RunContext`, nothing is shared between threads (D
 | **D12** | The cabin hardware is a separate active object. | it can be faulted independently (E2), and the boundary between the coordinator (logic) and the cabin (physical) stays clear | P4, P8 |
 | **D13** | The cabin door is not modelled separately; it is assumed to open and close together with the landing door of the floor where the cabin is. | keeps the model small (two floors, one cabin, two landing doors), as the problem statement asks; the cabin door cannot be open at a floor where the landing door is not, because of P2 and P8 | P1, P2, P8 |
 | **D14** | **Policy: current-floor-first, then FIFO.** If the cabin is `Idle(f)` and `Request(f)` arrives, grant immediately; any other `Request` is served by moving to it (`Moving(g)`, `g` not in the queue); later requests are enqueued and served in arrival order after `Release`. | matches J4 and J5; matches what a real lift does; no request lost; the wait is bounded (P3, P9) | J4, J5, P3, P9 |
-| **D15** | **On `Fault`, the coordinator discards the queue.** Any pending request is lost; a new `Request` only re-sends **`FaultNotice`**. | the lift is broken and the reset is out of scope (Exclusions); keeping a queue that will never be served is misleading; the alarm is the only correct response | P10 |
+| **D15** | **On `Fault`, the coordinator notifies every floor in the queue, in FIFO order after the destination, and then discards the queue.** Any pending request is lost; a new `Request` only re-sends **`FaultNotice`**. | the lift is broken and the reset is out of scope (Exclusions); keeping a queue that will never be served is misleading; the alarm is the only correct response. A queued floor must be told: it is `Waiting`, where it ignores its button (E3), so it would never ask again, and its users would wait with no alarm (found in S7's review; S9) | P4, P10 |
 | **D16** | `GRANT_LIMIT = 3s`, not 1s, because Python threads take turns and `queue.Queue` with `POLL` adds latency; the tests scale it down (D9). | the property must hold in CI, not only on the developer's machine; a 1s limit is fragile in Python | P9 |
 | **D17** | The race scenario (**J4**) is run several times, or with a deterministic arrival order injected, and the test accepts one of the two expected logs (one per arrival order). | the outcome of a race is not deterministic; both outcomes are correct under D14, and the test must say so, not pick one arbitrarily; this is the "multiple runs when multiple outcomes are possible" the assignment asks for | J4, P3, P9 |

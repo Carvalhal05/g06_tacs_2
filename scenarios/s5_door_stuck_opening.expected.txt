@@ -1,0 +1,10 @@
+# S5: complete log. Floor 0 latches Fault and keeps the cabin; floor 1 is never served.
+In(F0, Button)
+Out(F0, Request)
+LockOut(Granted(F0))
+Out(F0, Motor(Open))
+t1: Out(F0, StartTimer(2000))
+In(F0, Timeout)                 after 2000 of t1  within 2000 of t1     # T8; P5: DOOR_TIMEOUT
+Out(F0, Alarm)
+In(F1, Button)
+Out(F1, Request)                                        # T20: queued; never served (E1, P10)

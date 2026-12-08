@@ -1,0 +1,10 @@
+# S6: only the end. Floor 0 never confirms it closed, so it never releases the cabin.
+...
+In(F0, Passed)
+Out(F0, Light(Red))
+Out(F0, Motor(Close))
+t1: Out(F0, StartTimer(2000))
+In(F1, Button)
+Out(F1, Request)                                        # T20: queued, floor 0 holds the cabin
+In(F0, Timeout)                 after 2000 of t1  within 2000 of t1     # T9; P5: DOOR_TIMEOUT
+Out(F0, Alarm)

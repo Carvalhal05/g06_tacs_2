@@ -1,0 +1,39 @@
+# S3: complete log. Floor 0 is queued during the trip, and served after the trip back.
+c1: In(F1, Button)
+Out(F1, Request)
+m1: LockOut(MoveTo(1))                                  # T11
+LockOut(StartTimer(20000))
+c0: In(F0, Button)
+Out(F0, Request)                                        # T21: queued during the trip
+LockIn(AtFloor(1))              within 20000 of m1      # P4: ARRIVAL_TIMEOUT
+LockOut(StopTimer)
+LockOut(Granted(F1))
+Out(F1, Motor(Open))
+Out(F1, StartTimer(2000))
+In(F1, FullyOpen)
+Out(F1, Light(Green))           within 35000 of c1      # P3: CALL_RESPONSE_LIMIT
+Out(F1, StartTimer(30000))
+In(F1, Passed)
+Out(F1, Light(Red))
+Out(F1, Motor(Close))
+Out(F1, StartTimer(2000))
+In(F1, Closed)
+Out(F1, StopTimer)
+r1: Out(F1, Release)
+m0: LockOut(MoveTo(0))          within 3000 of r1       # T15; P9: GRANT_LIMIT
+LockOut(StartTimer(20000))
+LockIn(AtFloor(0))              within 20000 of m0      # P4: ARRIVAL_TIMEOUT
+LockOut(StopTimer)
+LockOut(Granted(F0))
+Out(F0, Motor(Open))
+Out(F0, StartTimer(2000))
+In(F0, FullyOpen)
+Out(F0, Light(Green))           within 38000 of c0      # Table 3b, g: a call while the cabin travels away, 3 + 35 = 38 s
+Out(F0, StartTimer(30000))
+In(F0, Passed)
+Out(F0, Light(Red))
+Out(F0, Motor(Close))
+Out(F0, StartTimer(2000))
+In(F0, Closed)
+Out(F0, StopTimer)
+Out(F0, Release)

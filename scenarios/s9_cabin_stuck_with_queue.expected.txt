@@ -1,0 +1,40 @@
+# S9: complete log. The coordinator logs both FaultNotices in order, but each floor
+# logs its own Alarm, so the alarms can interleave three ways (no door opens: P10).
+# alternative a: both notices, then floor 1's alarm first
+In(F1, Button)
+Out(F1, Request)
+LockOut(MoveTo(1))                                      # T11
+t1: LockOut(StartTimer(20000))                          # T19 in the cabin: no AtFloor
+In(F0, Button)
+Out(F0, Request)                                        # T21: queued during the trip
+LockIn(Timeout)                 after 20000 of t1  within 20000 of t1   # T13; P4: ARRIVAL_TIMEOUT
+LockOut(FaultNotice(F1))                                # the destination first (D15)
+LockOut(FaultNotice(F0))                                # then the queued floor (D15)
+Out(F1, Alarm)
+Out(F0, Alarm)
+or
+# alternative b: both notices, then floor 0's alarm first
+In(F1, Button)
+Out(F1, Request)
+LockOut(MoveTo(1))                                      # T11
+t1: LockOut(StartTimer(20000))                          # T19 in the cabin: no AtFloor
+In(F0, Button)
+Out(F0, Request)                                        # T21: queued during the trip
+LockIn(Timeout)                 after 20000 of t1  within 20000 of t1   # T13; P4: ARRIVAL_TIMEOUT
+LockOut(FaultNotice(F1))                                # the destination first (D15)
+LockOut(FaultNotice(F0))                                # then the queued floor (D15)
+Out(F0, Alarm)
+Out(F1, Alarm)
+or
+# alternative c: floor 1's alarm before the second notice
+In(F1, Button)
+Out(F1, Request)
+LockOut(MoveTo(1))                                      # T11
+t1: LockOut(StartTimer(20000))                          # T19 in the cabin: no AtFloor
+In(F0, Button)
+Out(F0, Request)                                        # T21: queued during the trip
+LockIn(Timeout)                 after 20000 of t1  within 20000 of t1   # T13; P4: ARRIVAL_TIMEOUT
+LockOut(FaultNotice(F1))                                # the destination first (D15)
+Out(F1, Alarm)
+LockOut(FaultNotice(F0))                                # then the queued floor (D15)
+Out(F0, Alarm)
