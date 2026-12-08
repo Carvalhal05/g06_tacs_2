@@ -122,3 +122,4 @@ def run(
                     context.send(coordinator, output)
         if started and config.fault is not None and config.fault.trip == trips:
             state, _ = on_input(state, config.fault, config.travel)  # T19
+            deadline = None
