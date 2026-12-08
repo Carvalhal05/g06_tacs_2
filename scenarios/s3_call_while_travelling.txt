@@ -1,0 +1,3 @@
+# S3: call while the cabin is travelling (J2, J5, A2; P3, P4, P9, P11)
+user 1 at 0 through 1
+user 2 at 1500 through 0      # the cabin is on its way to floor 1
