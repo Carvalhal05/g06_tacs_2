@@ -87,7 +87,7 @@ type Input = FloorOut | AtFloor | Signal
 type Output = Granted | FaultNotice | MoveTo | StartTimer | Signal
 
 
-# Implements: T10, T11, T12, T14, T15, T20, T21, D2, D4, D6, D14
+# Implements: T10, T11, T12, T13, T14, T15, T16, T20, T21, E2, D2, D4, D6, D14, D15
 def on_input(
     state: State, message: Input, timing: Timing
 ) -> tuple[State, tuple[Output, ...]]:
@@ -96,9 +96,9 @@ def on_input(
     The holder's `Release(f)` goes into the choice `next`: T14 if the queue is
     empty, T15 if not; one `case` each, on the queue's pattern.
 
-    Still to implement, one `case` each (TEST.md, section 2):
-    T13 Moving(g), Timeout / FaultNotice(g) -> Fault (queue discarded, D15)
-    T16 Fault, Request(d) / FaultNotice(d) -> Fault
+    `Fault` is latched: its only transition is T16, back to itself, so every
+    other message in it (`Release`, `AtFloor`, `Timeout`) falls to the last
+    `case`.
     """
     match state, message:
         case Idle(f), FloorOut(g, Signal.REQUEST) if g == f:  # T10
@@ -121,10 +121,14 @@ def on_input(
             )
         case Moving(g, queue), AtFloor(h) if h == g:  # T12
             return Serving(g, queue), (Signal.STOP_TIMER, Granted(g))
+        case Moving(g, _), Signal.TIMEOUT:  # T13: ARRIVAL_TIMEOUT, cabin stuck (E2)
+            return Fault(), (FaultNotice(g),)  # latched; the queue is discarded (D15)
         case Moving(g, queue), FloorOut(h, Signal.REQUEST) if (
             h != g and h not in queue
         ):  # T21
             return Moving(g, (*queue, h)), ()
+        case Fault(), FloorOut(d, Signal.REQUEST):  # T16: no queue in Fault (D15)
+            return Fault(), (FaultNotice(d),)
         case _:  # D6: every message with no transition is ignored
             return state, ()
 
