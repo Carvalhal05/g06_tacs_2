@@ -40,9 +40,9 @@ The second thing I learned is that the specification is also the oracle. The exp
 
 The third thing I learned is that testing the state machines on their own is worth it. We wrote `tests/test_decisions.py`, one test per transition and one per ignored message: take the diagram, and for every arrow, check that the code does exactly what the diagram says. It is a simple idea, and it caught a real bug in the test itself (a transition had been put in the list of ignored messages). It also made the review of the state machines much easier, because the tests and the diagram could be read side by side. If I did this again, I would write it right after the first scenario.
 
-## 6. Personal reflection — <Nome 2>
+## 6. Personal reflection — André Sousa
 
-<O que aprendi: ... O que faria diferente: ... O que levo para o próximo projeto: ...>
+Building out the verification layer — exhaustive decision tables, static exhaustiveness on message dispatch, unit tests for `check_safety`, and the S10 P3 stress scenario — showed how easily green tests hide real gaps: `Any` annotations silenced `mypy --strict`, the P2 safety branch was unreachable, and no scenario pushed P3 past a quarter of its 35 s limit. Testing our own safety oracle against broken traces and deriving S10 in a fresh session without seeing the code caught real spec and test bugs that normal runs never exposed. Next time, I would pair every new scenario and safety check with negative tests and strict types from the start.
 
 ## 7. Personal reflection — <Nome 3>
 
