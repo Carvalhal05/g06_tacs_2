@@ -61,15 +61,18 @@ type Input = HardwareIn | Granted | FaultNotice | Signal
 type Output = Motor | SetLight | StartTimer | Signal
 
 
-# Implements: T1, T2, T3, T4, T5, T6, A1, D4, D6
+# Implements: T1, T2, T3, T4, T5, T6, T8, A1, E1, P5, D4, D6, D7, D11
 def on_input(
     state: State, message: Input, timing: Timing
 ) -> tuple[State, tuple[Output, ...]]:
     """The next state, and the outputs in the order of M1, for `message` in `state`.
 
+    `Fault` is latched (D7): it has no transition out, so every message in it
+    falls to the last `case`, and a floor that held the cabin never releases
+    it (D11).
+
     Still to implement, one `case` each (TEST.md, section 2):
     T7 Waiting, FaultNotice / Alarm -> Fault
-    T8 Opening, Timeout / Alarm -> Fault
     T9 Closing, Timeout / Alarm -> Fault
     """
     match state, message:
@@ -99,7 +102,9 @@ def on_input(
             )
         case State.CLOSING, HardwareIn.CLOSED:  # T6
             return State.IDLE, (Signal.STOP_TIMER, Signal.RELEASE)
-        case _:  # D6: every message with no transition is ignored
+        case State.OPENING, Signal.TIMEOUT:  # T8: DOOR_TIMEOUT, door stuck opening (E1)
+            return State.FAULT, (Signal.ALARM,)  # latched, keeps the cabin (D7, D11)
+        case _:  # D6: every message with no transition is ignored; in Fault, all (D7)
             return state, ()
 
 
