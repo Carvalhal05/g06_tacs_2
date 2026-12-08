@@ -8,7 +8,9 @@ The components never get a queue from each other. It knows nothing of the
 users, beyond the hardware's inboxes and the lights and sirens it hands out.
 """
 
-# Implements: D1, D3, D9
+# Implements: D1, D2, D3, D9, D12
+# D2: only the coordinator gets the cabin's inbox, so it alone sends MoveTo, and
+# a floor gets no other floor's inbox, so floors talk only to the coordinator.
 
 from collections.abc import Mapping
 from dataclasses import dataclass

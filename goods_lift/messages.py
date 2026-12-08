@@ -5,7 +5,8 @@ Immutable data with no behaviour, and no other module of the lift used. The
 so the log prints exactly what the expected logs say.
 """
 
-# Implements: D1 (the components share only these messages), D8 (the log's form)
+# Implements: D1, D8
+# D1: the components share only these messages; D8: the log's form.
 
 from dataclasses import dataclass
 from enum import Enum

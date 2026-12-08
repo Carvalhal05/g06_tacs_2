@@ -5,8 +5,9 @@ component uses for its bounded inbox and its thread: `send` and `receive` never
 block for longer than `POLL`, so every thread sees the stop flag in time.
 """
 
-# Implements: D1 (bounded queues, nothing else shared), D5 (receive until a
-# deadline), D8 (every message logged with its time, in time order)
+# Implements: D1, D5, D8, D9
+# D1: bounded queues, nothing else shared; D5: receive until a deadline; D8: every
+# message logged with its time, in time order; D9: the real clock, and no other.
 
 import threading
 import time

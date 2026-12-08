@@ -7,6 +7,9 @@ requires-python = ">=3.12"
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = ["-rP"]  # show what passing tests print: how often each alternative matched
+markers = [
+    "verifies: the ids (T<n>, P<n>, D<n>, ...) that the test verifies",
+]
 
 # tracecheck/ is the teachers' tool, used as it is.
 [tool.ruff]
