@@ -61,14 +61,13 @@ type Input = HardwareIn | Granted | FaultNotice | Signal
 type Output = Motor | SetLight | StartTimer | Signal
 
 
-# Implements: T1, T2, T3, T4, T6, D4, D6
+# Implements: T1, T2, T3, T4, T5, T6, A1, D4, D6
 def on_input(
     state: State, message: Input, timing: Timing
 ) -> tuple[State, tuple[Output, ...]]:
     """The next state, and the outputs in the order of M1, for `message` in `state`.
 
     Still to implement, one `case` each (TEST.md, section 2):
-    T5 Open, Timeout / Light(Red), Motor(Close), StartTimer(DOOR_TIMEOUT) -> Closing
     T7 Waiting, FaultNotice / Alarm -> Fault
     T8 Opening, Timeout / Alarm -> Fault
     T9 Closing, Timeout / Alarm -> Fault
@@ -87,6 +86,12 @@ def on_input(
                 StartTimer(timing.max_open),
             )
         case State.OPEN, HardwareIn.PASSED:  # T4
+            return State.CLOSING, (
+                SetLight(Light.RED),
+                Motor(Motion.CLOSE),
+                StartTimer(timing.door_timeout),
+            )
+        case State.OPEN, Signal.TIMEOUT:  # T5: MAX_OPEN has elapsed (A1)
             return State.CLOSING, (
                 SetLight(Light.RED),
                 Motor(Motion.CLOSE),
