@@ -42,7 +42,7 @@ The third thing I learned is that testing the state machines on their own is wor
 
 ## 6. Personal reflection — André Sousa
 
-Building out the verification layer — exhaustive decision tables, static exhaustiveness on message dispatch, unit tests for `check_safety`, and the S10 P3 stress scenario — showed how easily green tests hide real gaps: `Any` annotations silenced `mypy --strict`, the P2 safety branch was unreachable, and no scenario pushed P3 past a quarter of its 35 s limit. Testing our own safety oracle against broken traces and deriving S10 in a fresh session without seeing the code caught real spec and test bugs that normal runs never exposed. Next time, I would pair every new scenario and safety check with negative tests and strict types from the start.
+Working on the decision tests, the safety checker and the S10 stress scenario changed how I look at green CI. It is very easy to trust passing tests and strict linters when in reality `Any` annotations were quietly bypassing `mypy`, our P2 check in `safety.py` could never even trigger, and none of the scenarios got close to the 35 s P3 limit. What surprised me most was how useful it was to test the oracle itself with broken logs and to derive S10 from `SPEC.md` alone, since that ended up catching real wording gaps in the spec too. Next time, I would write negative tests for the safety checks and stress scenarios near the time limits much earlier, instead of leaving them for the end.
 
 ## 7. Personal reflection — <Nome 3>
 
