@@ -1,0 +1,4 @@
+# S5: landing door stuck while opening (J1, E1; P5, P10)
+stuck = door 0 1              # floor 0's 1st door movement, its first opening, is never confirmed
+user 1 at 0 through 0
+user 2 at 5000 through 1      # floor 0 is in Fault, holding the cabin
