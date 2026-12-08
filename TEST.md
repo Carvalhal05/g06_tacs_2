@@ -93,14 +93,14 @@ would fail.
  
 | Requirement | Scenarios |
 |---|---|
-| J1, J2, J3, J4, J5 | S1; S2, S3, S7; S2; S8; S1, S3 |
+| J1, J2, J3, J4, J5 | S1; S2, S3, S7, S9; S2; S8; S1, S3, S9 |
 | A1, A2 | S4; S1, S3 |
 | E1, E2, E3 | S5, S6; S7, S9; S2 |
 | P1, P2, P8, P10, P11 (safety) | every scenario, over the whole log (section 3.1); in the expected logs, P1 by every `Motor(Open)` following the cabin's arrival at that floor, P2 and P11 by every `MoveTo` and `Granted` following the other floor's `Closed`, P10 by S5, S6, S7 and S9 ending with no opening |
 | P3 (`CALL_RESPONSE_LIMIT`) | S1, S2, S3: `Button` to `Light(Green)` |
 | P4 (`ARRIVAL_TIMEOUT`) | in time: S1, S2, S3 (`AtFloor` within it, no alarm); stuck: S7, S9 (`Timeout` neither before nor after it) |
 | P5 (`DOOR_TIMEOUT`) | in time: S1 to S4 (complete logs, no alarm); stuck: S5, S6 (`Timeout` neither before nor after it) |
-| P6, P7 (`MAX_OPEN`) | S1, S2, S3 (closing after `Passed`, within `MAX_OPEN`); S4 (closing on `Timeout`, neither before nor after `MAX_OPEN`) |
+| P6, P7 (`MAX_OPEN`) | S1, S2 (closing after `Passed`, within `MAX_OPEN`); S3 (closing after `Passed`, order only, no time bound); S4 (closing on `Timeout`, neither before nor after `MAX_OPEN`) |
 | P9 (`GRANT_LIMIT`) | S1, S3, S8: `Release` to the coordinator's next `MoveTo` |
  
 ## 3. Test implementation

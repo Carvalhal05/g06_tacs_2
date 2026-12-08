@@ -30,6 +30,7 @@ from goods_lift.run_context import RunContext
 
 # Required times (SPEC.md, section 2.2), in ms.
 ARRIVAL_TIMEOUT = 20_000  # P4: a trip not confirmed by then raises the alarm
+# Implements: D16
 GRANT_LIMIT = 3_000  # P9: after a Release, the next waiting floor is served within it
 
 
@@ -70,6 +71,7 @@ type State = Idle | Serving | Moving | Fault
 INITIAL: State = Idle(Floor.F0)  # the cabin starts at floor 0 (TEST.md, section 2)
 
 
+# Implements: D9
 @dataclass(frozen=True)
 class Timing:
     """The coordinator's times, in ms, given when the lift starts (D9)."""
@@ -87,7 +89,8 @@ type Input = FloorOut | AtFloor | Signal
 type Output = Granted | FaultNotice | MoveTo | StartTimer | Signal
 
 
-# Implements: T10, T11, T12, T13, T14, T15, T16, T20, T21, E2, D2, D4, D6, D14, D15
+# Implements: T10, T11, T12, T13, T14, T15, T16, T20, T21, J1, J2, J4, J5, A2, E2,
+#   P1, P2, P3, P4, P8, P9, P10, P11, D2, D4, D6, D7, D10, D14, D15
 def on_input(
     state: State, message: Input, timing: Timing
 ) -> tuple[State, tuple[Output, ...]]:
@@ -136,7 +139,7 @@ def on_input(
             return state, ()
 
 
-# Implements: D4, D5, D8, D9, D10
+# Implements: P4, D1, D4, D5, D8, D9, D10
 def run(
     *,
     timing: Timing,

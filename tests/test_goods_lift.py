@@ -37,6 +37,7 @@ def scenario_files() -> list[Path]:
     )
 
 
+# Implements: D17
 def runs(alternatives: int) -> int:
     """How many times to run a scenario whose expected log has `alternatives`."""
     repeat = os.environ.get("REPEAT")
@@ -47,8 +48,13 @@ def runs(alternatives: int) -> int:
     return RUNS_WITH_ALTERNATIVES if alternatives > 1 else 1
 
 
-# Verifies: P1, P2, P8, P10, P11 over every whole log; and, through each
-# expected log, the ids its scenario names (TEST.md, section 2)
+# Verifies: T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16,
+#   T17, T18, T19, T20, T21, J1, J2, J3, J4, J5, A1, A2, E1, E2, E3,
+#   P1, P2, P3, P4, P5, P6, P7, P8, P9, P10, P11,
+#   D2, D5, D6, D7, D8, D9, D10, D11, D12, D14, D15, D16
+# Through each expected log: the ids its scenario names in its first comment, and
+# the transitions TEST.md, section 2, gives it; P1, P2, P8, P10 and P11 also over
+# every whole log, with check_safety.
 @pytest.mark.parametrize("path", scenario_files(), ids=lambda path: path.stem)
 def test_every_scenario_file(path: Path) -> None:
     name = path.stem

@@ -45,6 +45,7 @@ class State(Enum):
     FAULT = "Fault"
 
 
+# Implements: D9
 @dataclass(frozen=True)
 class Timing:
     """The floor's times, in ms, given when the lift starts (D9)."""
@@ -61,7 +62,8 @@ type Input = HardwareIn | Granted | FaultNotice | Signal
 type Output = Motor | SetLight | StartTimer | Signal
 
 
-# Implements: T1, T2, T3, T4, T5, T6, T7, T8, T9, A1, E1, E2, P5, D4, D6, D7, D11
+# Implements: T1, T2, T3, T4, T5, T6, T7, T8, T9, J1, J3, A1, E1, E2, E3,
+#   P1, P2, P3, P4, P5, P6, P7, P10, P11, D2, D4, D6, D7, D11
 def on_input(
     state: State, message: Input, timing: Timing
 ) -> tuple[State, tuple[Output, ...]]:
@@ -108,7 +110,7 @@ def on_input(
             return state, ()
 
 
-# Implements: D4, D5, D8, D9
+# Implements: P5, P6, P7, D1, D4, D5, D8, D9
 def run(
     *,
     floor: Floor,

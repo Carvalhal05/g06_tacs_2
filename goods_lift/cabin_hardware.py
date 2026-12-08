@@ -71,6 +71,7 @@ type Input = MoveTo | Signal | Fault
 type Output = StartTimer | AtFloor
 
 
+# Implements: T17, T18, T19, J2, E2, P8, D4, D6
 def on_input(
     state: State, message: Input, travel: int
 ) -> tuple[State, tuple[Output, ...]]:
@@ -86,6 +87,7 @@ def on_input(
             return state, ()
 
 
+# Implements: E2, D1, D4, D5
 def run(
     *,
     config: Config,

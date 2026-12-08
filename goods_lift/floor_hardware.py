@@ -8,7 +8,7 @@ shows the light and the siren to the users. A door movement can be made stuck,
 never confirmed, as the scenario says (E1).
 """
 
-# Implements: D3
+# Implements: E1, D1, D3, D5
 
 from dataclasses import dataclass
 from enum import Enum
