@@ -1,0 +1,3 @@
+# S8: two users at the same time, one at each floor (J4; P1, P2, P8, P9, P11); runs 10 times
+user 1 at 0 through 0
+user 2 at 0 through 1
