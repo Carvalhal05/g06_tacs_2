@@ -1,0 +1,4 @@
+# S9: cabin stuck with a floor queued (J2, J5, E2; P4, P10), regression for the gap in T13 found in S7's review
+stuck = cabin 1               # the cabin's 1st trip never arrives
+user 1 at 0 through 1
+user 2 at 1500 through 0      # the cabin is on its way to floor 1: floor 0 is queued (T21)
