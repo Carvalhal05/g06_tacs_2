@@ -121,8 +121,11 @@ def on_input(
             )
         case Moving(g, queue), AtFloor(h) if h == g:  # T12
             return Serving(g, queue), (Signal.STOP_TIMER, Granted(g))
-        case Moving(g, _), Signal.TIMEOUT:  # T13: ARRIVAL_TIMEOUT, cabin stuck (E2)
-            return Fault(), (FaultNotice(g),)  # latched; the queue is discarded (D15)
+        case Moving(g, queue), Signal.TIMEOUT:  # T13: ARRIVAL_TIMEOUT, cabin stuck (E2)
+            return Fault(), (  # latched; every queued floor told, then discarded (D15)
+                FaultNotice(g),
+                *(FaultNotice(h) for h in queue),
+            )
         case Moving(g, queue), FloorOut(h, Signal.REQUEST) if (
             h != g and h not in queue
         ):  # T21

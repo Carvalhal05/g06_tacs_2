@@ -36,7 +36,8 @@ The tests are adequate when:
    is repeated after every change to a state machine or its code.
 4. **Concurrency.** S8 runs 10 times, to exercise competing calls at both
    floors: every run must match one of the two outcomes allowed by D14 (D17),
-   and how often each happened is reported.
+   and how often each happened is reported. S9 also runs 10 times, since the
+   two floors' alarms may be logged in three orders.
 5. **One command.** `pytest` runs every test, and `ruff check .` and `mypy .`
    report no warnings (README.md).
  
@@ -81,7 +82,7 @@ T1 to T9 of the floor controller (M1), T10 to T16, T20 and T21 of the cabin
 coordinator (M2, the `Release` into the choice included), and T17 to T19 of
 the cabin hardware (M3). Every state is reached: `Fault` of a floor by S5, S6
 (holding the cabin, D11) and S7 (not holding it); `Fault` of the coordinator
-and of the cabin hardware only by S7. S8 adds no transition; it adds a
+and of the cabin hardware only by S7 and S9 (S9 is the only scenario that takes T13 with a floor queued). S8 adds no transition; it adds a
 journey and concurrency, and it does not rely on chance for coverage: T20 and
 T21 are also taken deterministically by S1 and S3. The coverage is designed,
 not measured by the tests, but the expected logs check it: each names the
@@ -95,9 +96,9 @@ would fail.
 | J1, J2, J3, J4, J5 | S1; S2, S3, S7; S2; S8; S1, S3 |
 | A1, A2 | S4; S1, S3 |
 | E1, E2, E3 | S5, S6; S7, S9; S2 |
-| P1, P2, P8, P10, P11 (safety) | every scenario, over the whole log (section 3.1); in the expected logs, P1 by every `Motor(Open)` following the cabin's arrival at that floor, P2 and P11 by every `MoveTo` and `Granted` following the other floor's `Closed`, P10 by S5, S6 and S7 ending with no opening |
+| P1, P2, P8, P10, P11 (safety) | every scenario, over the whole log (section 3.1); in the expected logs, P1 by every `Motor(Open)` following the cabin's arrival at that floor, P2 and P11 by every `MoveTo` and `Granted` following the other floor's `Closed`, P10 by S5, S6, S7 and S9 ending with no opening |
 | P3 (`CALL_RESPONSE_LIMIT`) | S1, S2, S3: `Button` to `Light(Green)` |
-| P4 (`ARRIVAL_TIMEOUT`) | in time: S1, S2, S3 (`AtFloor` within it, no alarm); stuck: S7 (`Timeout` neither before nor after it) |
+| P4 (`ARRIVAL_TIMEOUT`) | in time: S1, S2, S3 (`AtFloor` within it, no alarm); stuck: S7, S9 (`Timeout` neither before nor after it) |
 | P5 (`DOOR_TIMEOUT`) | in time: S1 to S4 (complete logs, no alarm); stuck: S5, S6 (`Timeout` neither before nor after it) |
 | P6, P7 (`MAX_OPEN`) | S1, S2, S3 (closing after `Passed`, within `MAX_OPEN`); S4 (closing on `Timeout`, neither before nor after `MAX_OPEN`) |
 | P9 (`GRANT_LIMIT`) | S1, S3, S8: `Release` to the coordinator's next `MoveTo` |
@@ -253,7 +254,7 @@ In(F0, Timeout)             after 2000 of t1  within 2000 of t1    # P5: DOOR_TI
 Out(F0, Alarm)
 ```
  
-A scenario whose expected log has alternatives (S8) runs 10 times, the others
+A scenario whose expected log has alternatives (S8, S9) runs 10 times, the others
 once; `REPEAT=n pytest` runs each n times. The scenarios run one after the
 other, so that they do not delay each other's threads. For each, the test
 writes the actual log to `build/scenarios/<name>.actual.txt`, in the format of
