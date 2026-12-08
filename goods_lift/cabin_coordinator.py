@@ -87,7 +87,7 @@ type Input = FloorOut | AtFloor | Signal
 type Output = Granted | FaultNotice | MoveTo | StartTimer | Signal
 
 
-# Implements: T10, T11, T12, T14, T15, T20, D2, D4, D6, D14
+# Implements: T10, T11, T12, T14, T15, T20, T21, D2, D4, D6, D14
 def on_input(
     state: State, message: Input, timing: Timing
 ) -> tuple[State, tuple[Output, ...]]:
@@ -99,7 +99,6 @@ def on_input(
     Still to implement, one `case` each (TEST.md, section 2):
     T13 Moving(g), Timeout / FaultNotice(g) -> Fault (queue discarded, D15)
     T16 Fault, Request(d) / FaultNotice(d) -> Fault
-    T21 Moving(g), Request(h) [h != g, h not queued] / enqueue(h) -> Moving(g)
     """
     match state, message:
         case Idle(f), FloorOut(g, Signal.REQUEST) if g == f:  # T10
@@ -122,6 +121,10 @@ def on_input(
             )
         case Moving(g, queue), AtFloor(h) if h == g:  # T12
             return Serving(g, queue), (Signal.STOP_TIMER, Granted(g))
+        case Moving(g, queue), FloorOut(h, Signal.REQUEST) if (
+            h != g and h not in queue
+        ):  # T21
+            return Moving(g, (*queue, h)), ()
         case _:  # D6: every message with no transition is ignored
             return state, ()
 
