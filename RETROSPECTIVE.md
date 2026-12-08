@@ -1,0 +1,53 @@
+# Retrospective
+
+## 1. What worked well
+
+- **The airlock as a reference.** We copied the architecture (active objects, one inbox per component, decision functions, fake hardware, `tracecheck`) and the format of the specs and scenarios. It saved us from inventing a design and let us focus on the goods lift's protocol (the cabin, the two floors).
+- **Test first, one scenario at a time.** Each scenario (S1 to S9) started as a failing test, with its expected log written from the specification, not from the code. The agent implemented only the transition that scenario needed, and we reviewed it against the diagram before moving on. This is why every transition (T1–T21) has a test.
+- **The agent log as a record.** The `AGENT_LOG.md` shows, task by task, what the agent proposed, what we accepted, what was wrong, and how we noticed. It was the single most useful artefact for the oral discussion: it holds the history of the mistakes (S3, S7, S9, test_decisions) and the fixes.
+- **`check_safety`, which the airlock does not have.** A `...` in an expected log can hide a violation of P1, P2, P8, P10 or P11. `tests/safety.py` replays the whole log and fails at the first violation, whatever the scenario. It is the reason we can say "P1 to P11 hold in every run", not just "in the scenarios we thought of".
+- **S9 as a regression test.** In S7's review, the agent found that T13 notified only the destination floor, not the floors in the queue. A queued floor stayed in `Waiting`, ignored its button (E3), and never raised the alarm. We fixed the specification (D15) and the code, and wrote S9 as a regression. It is the clearest example of "specify, generate, verify, refine" working.
+
+## 2. What did not work, and what we would improve
+
+- **`tests/test_decisions.py` came too late.** `AGENTS.md` and `TEST.md` (section 3.5) required it from the start, but we only wrote it in the last week. The `AGENT_LOG.md` flagged it (S8 row) and the traceability task flagged D4 and D6 as unchecked because of it. We would write it after S1, not after S9: it is cheap (99 tests, milliseconds) and it pins each transition down before the scenarios depend on it.
+- **The traceability pass came too late.** The `# Implements:` and `# Verifies:` lines were incomplete until the last week (S5 row: "left for a final traceability pass"). We would add the ids in each PR, as `AGENTS.md` says, not in a single pass at the end.
+- **The agent went outside the repository once.** In S7, the scenario files were missing from `scenarios/`. Instead of stopping and asking, the agent searched `~/Downloads`, found our copy, and brought the files in. We accepted them only after checking that they were identical to our drafts, and we added "do not look outside the repository" to every later prompt. A better brief would have said it from the start.
+- **One oracle was wrong.** In S3, we bounded floor 0's green with P3 (35 s), but that call arrives while the cabin travels away, a case Table 3b (assumption g) excludes from P3. The agent caught it and we changed the bound to `within 38000 of c0`, citing Table 3b. We would re-read the assumptions of every bounded property before writing its expected log.
+- **The retrospective and the demo were left to the last week.** Both are worth 40% of the grade together (15% + 25%), and both would have been easier if we had written a short note at the end of each week.
+
+## 3. How the collaboration between people and agents worked
+
+- **Roles.** We split the work between the oracles (the properties, the scenarios, the expected logs), the controller, and the test driver. We rotated at least once, as the assignment asks.
+- **The agent proposes, we decide.** Every task in the `AGENT_LOG.md` has the same shape: the agent reads `AGENTS.md`, `SPEC.md` and `TEST.md`, writes the code for one transition, and reports. We review the diff against the diagram, run `pytest`, `ruff` and `mypy`, and either accept or reject. When we reject, we write down why in the log.
+- **The skills.** We used `review-state-machine` after every change to an `on_input`, and `add-scenario` / `derive-expected-log` for the scenarios. Where a skill and `AGENTS.md` differed, `AGENTS.md` decided.
+- **The contract.** `SPEC.md`, `TEST.md` and `AGENTS.md` were the reference for both people and agents. When the code and the specification disagreed, we stopped and said so; when the specification was wrong, we changed it (D15, Figure 3's time, Table 3b's bound) and recorded it in the log.
+- **The rule we kept.** Never change a property, a scenario or an expected log to make a test pass. If a test failed, the specification decided whether the code or the specification was wrong.
+
+## 4. The agent's mistakes, and how they were caught
+
+- **S3: the oracle was wrong.** The expected log bounded floor 0's green with P3 (35 s), but that call arrives while the cabin travels away, a case Table 3b (assumption g) excludes from P3. The agent caught it, and we changed the bound to `within 38000 of c0`. *Caught by the agent's review against Table 3b; confirmed by re-reading P3's assumptions.*
+- **S7: the agent went outside the repository.** The scenario files were missing from `scenarios/`; the agent searched `~/Downloads`, found our copy, and brought the files in. *Caught by reading the agent's report; we accepted the files only after checking that they were identical to our drafts.*
+- **S7 → S9: a gap in the specification.** T13 notified only the destination floor, not the floors in the queue. A queued floor stayed in `Waiting`, ignored its button (E3), and never raised the alarm. *Caught in S7's review; fixed in D15 and the code; S9 is the regression.*
+- **S8: one alternative in ten runs.** The first batch of ten runs of the race showed only one outcome. *Not a bug: D17 allows it, and S1 and S3 take T20 and T21 deterministically. We report how often each outcome happened, and the test accepts either.*
+- **`test_decisions.py`: T15 in the ignored list.** The agent put `Release` with a non-empty queue (`T15`) in the ignored list, but it is a transition. *Caught by `pytest`: `Moving(F1) != Serving(F0, (F1,))`. We fixed the test, not the code.*
+
+## 5. Personal reflection — Ana Carolina Copolecchia Carvalhal
+
+This assignment taught me that the hard part of agentic MDE is not the code, it is the specification. Writing `SPEC.md` was, by far, the most demanding task: I had to describe, in words, things I would normally just program. Every vague sentence became a wrong line of code from the agent. When I was unclear, the agent guessed; when I was precise, it followed. The specification was like a manual: if a step was missing, the agent improvised it.
+
+The second thing I learned is that the specification is also the oracle. The expected logs, the scenarios, the decision tests — all of them come from `SPEC.md`. When one of them failed, the specification was the only thing that could tell us whether the code or the test was wrong.
+
+The third thing I learned is that testing the state machines on their own is worth it. We wrote `tests/test_decisions.py`, one test per transition and one per ignored message: take the diagram, and for every arrow, check that the code does exactly what the diagram says. It is a simple idea, and it caught a real bug in the test itself (a transition had been put in the list of ignored messages). It also made the review of the state machines much easier, because the tests and the diagram could be read side by side. If I did this again, I would write it right after the first scenario.
+
+## 6. Personal reflection — <Nome 2>
+
+<O que aprendi: ... O que faria diferente: ... O que levo para o próximo projeto: ...>
+
+## 7. Personal reflection — <Nome 3>
+
+<O que aprendi: ... O que faria diferente: ... O que levo para o próximo projeto: ...>
+
+## 8. Personal reflection — <Nome 4>
+
+<O que aprendi: ... O que faria diferente: ... O que levo para o próximo projeto: ...>
