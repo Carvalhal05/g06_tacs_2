@@ -1,0 +1,16 @@
+# S4: complete log. The door closes on MAX_OPEN, not before; no Passed, no alarm.
+In(F0, Button)
+Out(F0, Request)
+LockOut(Granted(F0))
+Out(F0, Motor(Open))
+Out(F0, StartTimer(2000))
+In(F0, FullyOpen)
+Out(F0, Light(Green))
+t1: Out(F0, StartTimer(30000))
+In(F0, Timeout)                 after 30000 of t1  within 30000 of t1   # T5; P6, P7: MAX_OPEN
+Out(F0, Light(Red))
+Out(F0, Motor(Close))
+Out(F0, StartTimer(2000))
+In(F0, Closed)
+Out(F0, StopTimer)
+Out(F0, Release)
