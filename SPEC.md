@@ -246,7 +246,7 @@ sequenceDiagram
     F0->>H0: Motor(Close)
     F0->>F0: StartTimer(DOOR_TIMEOUT)
     H0->>U: Red
-    Note left of U: t = 1 500ms (while floor 0 is closing)
+    Note left of U: t ≈ 2 500ms (while floor 0 is closing)
     U->>H1: Press
     H1->>F1: Button
     F1->>CC: Request(1)

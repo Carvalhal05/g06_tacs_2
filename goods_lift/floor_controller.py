@@ -16,6 +16,8 @@ from goods_lift.messages import (
     FloorOut,
     Granted,
     HardwareIn,
+    Light,
+    Motion,
     Motor,
     SetLight,
     Signal,
@@ -59,23 +61,39 @@ type Input = HardwareIn | Granted | FaultNotice | Signal
 type Output = Motor | SetLight | StartTimer | Signal
 
 
+# Implements: T1, T2, T3, T4, T6, D4, D6
 def on_input(
     state: State, message: Input, timing: Timing
 ) -> tuple[State, tuple[Output, ...]]:
     """The next state, and the outputs in the order of M1, for `message` in `state`.
 
     Still to implement, one `case` each (TEST.md, section 2):
-    T1 Idle, Button / Request -> Waiting
-    T2 Waiting, Granted / Motor(Open), StartTimer(DOOR_TIMEOUT) -> Opening
-    T3 Opening, FullyOpen / Light(Green), StartTimer(MAX_OPEN) -> Open
-    T4 Open, Passed / Light(Red), Motor(Close), StartTimer(DOOR_TIMEOUT) -> Closing
     T5 Open, Timeout / Light(Red), Motor(Close), StartTimer(DOOR_TIMEOUT) -> Closing
-    T6 Closing, Closed / StopTimer, Release -> Idle
     T7 Waiting, FaultNotice / Alarm -> Fault
     T8 Opening, Timeout / Alarm -> Fault
     T9 Closing, Timeout / Alarm -> Fault
     """
     match state, message:
+        case State.IDLE, HardwareIn.BUTTON:  # T1
+            return State.WAITING, (Signal.REQUEST,)
+        case State.WAITING, Granted():  # T2
+            return State.OPENING, (
+                Motor(Motion.OPEN),
+                StartTimer(timing.door_timeout),
+            )
+        case State.OPENING, HardwareIn.FULLY_OPEN:  # T3
+            return State.OPEN, (
+                SetLight(Light.GREEN),
+                StartTimer(timing.max_open),
+            )
+        case State.OPEN, HardwareIn.PASSED:  # T4
+            return State.CLOSING, (
+                SetLight(Light.RED),
+                Motor(Motion.CLOSE),
+                StartTimer(timing.door_timeout),
+            )
+        case State.CLOSING, HardwareIn.CLOSED:  # T6
+            return State.IDLE, (Signal.STOP_TIMER, Signal.RELEASE)
         case _:  # D6: every message with no transition is ignored
             return state, ()
 

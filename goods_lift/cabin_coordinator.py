@@ -87,25 +87,38 @@ type Input = FloorOut | AtFloor | Signal
 type Output = Granted | FaultNotice | MoveTo | StartTimer | Signal
 
 
+# Implements: T10, T12, T14, T15, T20, D2, D4, D6, D14
 def on_input(
     state: State, message: Input, timing: Timing
 ) -> tuple[State, tuple[Output, ...]]:
     """The next state, and the outputs in the order of M2, for `message` in `state`.
 
+    The holder's `Release(f)` goes into the choice `next`: T14 if the queue is
+    empty, T15 if not; one `case` each, on the queue's pattern.
+
     Still to implement, one `case` each (TEST.md, section 2):
-    T10 Idle(f), Request(f) / Granted(f) -> Serving(f)
     T11 Idle(f), Request(g) [g != f] / MoveTo(g), StartTimer(ARRIVAL_TIMEOUT)
         -> Moving(g)
-    T12 Moving(g), AtFloor(g) / StopTimer, Granted(g) -> Serving(g)
     T13 Moving(g), Timeout / FaultNotice(g) -> Fault (queue discarded, D15)
-    T14 Serving(f), Release(f) [queue empty] -> Idle(f)
-    T15 Serving(f), Release(f) [queue not empty] / MoveTo(h), dequeue(h),
-        StartTimer(ARRIVAL_TIMEOUT) -> Moving(h)
     T16 Fault, Request(d) / FaultNotice(d) -> Fault
-    T20 Serving(f), Request(g) [g != f, g not queued] / enqueue(g) -> Serving(f)
     T21 Moving(g), Request(h) [h != g, h not queued] / enqueue(h) -> Moving(g)
     """
     match state, message:
+        case Idle(f), FloorOut(g, Signal.REQUEST) if g == f:  # T10
+            return Serving(f), (Granted(f),)
+        case Serving(f, queue), FloorOut(g, Signal.REQUEST) if (
+            g != f and g not in queue
+        ):  # T20
+            return Serving(f, (*queue, g)), ()
+        case Serving(f, ()), FloorOut(g, Signal.RELEASE) if g == f:  # T14
+            return Idle(f), ()
+        case Serving(f, (h, *rest)), FloorOut(g, Signal.RELEASE) if g == f:  # T15
+            return Moving(h, tuple(rest)), (
+                MoveTo(h),
+                StartTimer(timing.arrival_timeout),
+            )
+        case Moving(g, queue), AtFloor(h) if h == g:  # T12
+            return Serving(g, queue), (Signal.STOP_TIMER, Granted(g))
         case _:  # D6: every message with no transition is ignored
             return state, ()
 
