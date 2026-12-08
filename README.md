@@ -29,9 +29,7 @@ python -m pip install pytest ruff mypy
 ## Checks
 
 ```
-pytest
-ruff check .
-mypy .
+pytest && ruff check . && mypy .
 ```
 
 `pytest` runs every scenario in `scenarios/` on the real threads, 10 times
@@ -45,5 +43,5 @@ times. The expected logs can also be checked by hand, after a run:
 python tracecheck/tracecheck.py --slack 1000 --dir scenarios build/scenarios
 ```
 
-`ruff check .` and `mypy .` must report nothing. CI runs all three checks on
-every push and pull request.
+`ruff check .` and `mypy .` must report nothing. CI runs the one command
+(`pytest && ruff check . && mypy .`) on every push and pull request.
