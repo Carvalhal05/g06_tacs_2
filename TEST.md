@@ -71,6 +71,7 @@ are listed in the order they are implemented.
 | S7 | Cabin stuck while travelling (J2, E2; P4, P10) | A user calls at floor 1; the cabin never arrives. On `ARRIVAL_TIMEOUT` the coordinator latches `Fault` and sends `FaultNotice` to floor 1, which raises the alarm. A later call at floor 0 gets `FaultNotice` at once, and floor 0 raises the alarm too. No door ever opens. | user 1 at 0 through 1; user 2 at 25000 through 0; the cabin's 1st trip never arrives | all of it | T19; T13, T16; T7 |
 | S9 | Cabin stuck with a floor queued (J2, J5, E2; P4, P10), regression | As S3 until floor 0 is queued during the trip to floor 1; then the cabin never arrives. On `ARRIVAL_TIMEOUT` the coordinator latches `Fault` and sends `FaultNotice` to floor 1, the destination, and then to floor 0, the queued floor (D15): both raise the alarm. Found in S7's review: before D15 was fixed, floor 0 was dropped with no alarm and waited for ever. | as S3; the cabin's 1st trip never arrives | all of it; the two floors' alarms may be logged in three orders, so the expected log has three alternatives | none (T13 changed) |
 | S8 | Two users at the same time, one at each floor (J4; P1, P2, P8, P9, P11) | User 1 at floor 0 and user 2 at floor 1 press at the same instant, so the requests race to the coordinator. If floor 0 wins: it is served at once (T10), floor 1 is queued (T20) and served after a trip. If floor 1 wins: the cabin travels to floor 1 (T11), floor 0 is queued during the trip (T21), and is served after the trip back. Two door cycles, one at a time. | user 1 at 0 through 0; user 2 at 0 through 1; run 10 times | one of two alternatives; how often each happened is reported | none |
+| S10 | P3 worst-case boundary stress (J1, J5, A1, A2; P1, P2, P3, P4, P6, P7, P9, P11) | User 1 calls at floor 0 and takes longer than `MAX_OPEN` (`walk = 35 s`), forcing the full 30 s open timeout. User 2 calls at floor 1 one second after floor 0 opens (`at 2000`): floor 1 is queued, waits for floor 0 to time out, close, release, travel and open (~34 s vs the 35 s limit of P3), then also closes on `MAX_OPEN`. | user 1 at 0 through 0; user 2 at 2000 through 1; walk 35 s | all of it: both doors close on `Timeout` after `MAX_OPEN`, and floor 1's `Light(Green)` arrives within `CALL_RESPONSE_LIMIT` (~34 s) | none (stresses P3 near its 35 s boundary) |
  
 To test more, add a scenario file and its expected log: one test runs every
 file in the folder. A scenario that fails unexpectedly is reduced and kept as
@@ -93,15 +94,15 @@ would fail.
  
 | Requirement | Scenarios |
 |---|---|
-| J1, J2, J3, J4, J5 | S1; S2, S3, S7, S9; S2; S8; S1, S3, S9 |
-| A1, A2 | S4; S1, S3 |
+| J1, J2, J3, J4, J5 | S1, S10; S2, S3, S7, S9; S2; S8; S1, S3, S9, S10 |
+| A1, A2 | S4, S10; S1, S3, S10 |
 | E1, E2, E3 | S5, S6; S7, S9; S2 |
 | P1, P2, P8, P10, P11 (safety) | every scenario, over the whole log (section 3.1); in the expected logs, P1 by every `Motor(Open)` following the cabin's arrival at that floor, P2 and P11 by every `MoveTo` and `Granted` following the other floor's `Closed`, P10 by S5, S6, S7 and S9 ending with no opening |
-| P3 (`CALL_RESPONSE_LIMIT`) | S1, S2, S3: `Button` to `Light(Green)` |
-| P4 (`ARRIVAL_TIMEOUT`) | in time: S1, S2, S3 (`AtFloor` within it, no alarm); stuck: S7, S9 (`Timeout` neither before nor after it) |
-| P5 (`DOOR_TIMEOUT`) | in time: S1 to S4 (complete logs, no alarm); stuck: S5, S6 (`Timeout` neither before nor after it) |
-| P6, P7 (`MAX_OPEN`) | S1, S2 (closing after `Passed`, within `MAX_OPEN`); S3 (closing after `Passed`, order only, no time bound); S4 (closing on `Timeout`, neither before nor after `MAX_OPEN`) |
-| P9 (`GRANT_LIMIT`) | S1, S3, S8: `Release` to the coordinator's next `MoveTo` |
+| P3 (`CALL_RESPONSE_LIMIT`) | S1, S2, S3, S10 (boundary stress, ~34 s wait vs 35 s limit): `Button` to `Light(Green)` |
+| P4 (`ARRIVAL_TIMEOUT`) | in time: S1, S2, S3, S10 (`AtFloor` within it, no alarm); stuck: S7, S9 (`Timeout` neither before nor after it) |
+| P5 (`DOOR_TIMEOUT`) | in time: S1 to S4, S10 (complete logs, no alarm); stuck: S5, S6 (`Timeout` neither before nor after it) |
+| P6, P7 (`MAX_OPEN`) | S1, S2 (closing after `Passed`, within `MAX_OPEN`); S3 (closing after `Passed`, order only, no time bound); S4, S10 (closing on `Timeout`, neither before nor after `MAX_OPEN`) |
+| P9 (`GRANT_LIMIT`) | S1, S3, S8, S10: `Release` to the coordinator's next `MoveTo` |
  
 ## 3. Test implementation
  
@@ -142,7 +143,7 @@ sequenceDiagram
 |---|---|---|
 | The scenarios | `scenarios/` | a scenario file and an expected log for each scenario (section 3.3) |
 | The test | `tests/test_goods_lift.py`: `test_every_scenario_file` | runs every scenario file through the test driver (one pytest case per file, with `pytest.mark.parametrize`); checks the safety properties over the whole log (`check_safety`, below); writes the actual log to `build/scenarios/` and runs `tracecheck` on it; reports which alternative each run of S8 matched |
-| The safety check | `tests/safety.py`: `check_safety(log)` | replays the log and fails at the first violation of P1, P2, P8, P10 or P11 (below) |
+| The safety check | `tests/safety.py`: `check_safety(log)` and `tests/test_safety.py` | replays the log and fails at the first violation of P1, P2, P8, P10 or P11 (below); unit-tested on synthetic failing logs |
 | The test driver | `tests/scenario_runner.py` | reads a scenario file into a `Scenario` (users, times, faults); `run(scenario, speed)` starts the lift with its times divided by `speed` (section 3.4), plays the users on the calling thread, who talk only to the floors' hardware (section 3.2), stops the lift, and returns the log in the lift's time |
 | The decision tests | `tests/test_decisions.py` | test each decision function on its own (section 3.5) |
 | The checker | `tracecheck/tracecheck.py`, provided with the worked example | compares an actual log with its expected log, in order and within the time bounds, and says where they differ (Python 3.8 or later, standard library only) |
@@ -156,15 +157,16 @@ test cites the ids it verifies (`# Verifies: P3`).
 `check_safety` follows the log in order, keeping the cabin's position (0 at
 the start; "moving to f" from `LockOut(MoveTo(f))`; at f from
 `LockIn(AtFloor(f))`), each landing door's state (open, partially or fully,
-from `Out(Ff, Motor(Open))` until `In(Ff, Closed)`) and whether any `Alarm`
-has been logged, and fails when:
+from `Out(Ff, Motor(Open))` or `In(Ff, FullyOpen)` until `In(Ff, Closed)`) and
+whether `Fault` has been latched (any `Alarm` or `LockOut(FaultNotice)`), and
+fails when:
  
 | Property | Violation in the log |
 |---|---|
-| P1 | `Out(Ff, Motor(Open))` while the cabin is not at f, or is moving |
-| P2 | `Out(Ff, Motor(Open))` while the other floor's door is open |
-| P8 | `LockIn(AtFloor(f))` with no `LockOut(MoveTo(f))` pending |
-| P10 | `Out(Ff, Motor(Open))` after any `Alarm` |
+| P1 | `Out(Ff, Motor(Open))` or `In(Ff, FullyOpen)` while the cabin is not at f, or is moving |
+| P2 | `Out(Ff, Motor(Open))` or `In(Ff, FullyOpen)` while the other floor's door is open (checked before P1 so it stays reachable) |
+| P8 | `LockIn(AtFloor(f))` with no `LockOut(MoveTo(f))` pending, or `LockOut(MoveTo(f))` while already moving or already at f |
+| P10 | `Out(Ff, Motor(Open))` after any `Alarm` or `LockOut(FaultNotice)` |
 | P11 | `LockOut(MoveTo(f))` while either door is open |
  
 The expected logs can also be checked by hand:
