@@ -54,6 +54,8 @@ What I would do differently: keep the agent on a shorter leash about scope. In S
 
 The best moments were the ones where the agent caught our mistakes instead of making its own. In S3 it pointed out that our expected log used P3 for a case that Table 3b explicitly leaves out of P3. In S7 its review found a real hole in the specification: if the cabin got stuck while a floor was queued, that floor was dropped with no alarm and its users would wait forever. We did not just patch the code: we fixed SPEC.md first, wrote S9 to reproduce the problem and watched it fail, and only then changed T13. Going from a failed check back to the specification, and not straight to the code, is the habit I most want to keep.
 
-## 8. Personal reflection — <Nome 4>
+## 8. Personal reflection — Rodrigo Jorge do Rego Rocha
 
-<O que aprendi: ... O que faria diferente: ... O que levo para o próximo projeto: ...>
+I already had a rough idea of how an `AGENTS.md` works, from other projects and from internships. Writing this one was different. I had to analyse the problem first and pick, one by one, the behaviours I wanted from the agent: the cabin protocol, what goes in the log, and what it must never touch to make a test pass. Then I saw my `AGENTS.md` being used. The skeleton followed its "first task" rule, and `review-state-machine` ran after almost every change to an `on_input`.
+
+It changed how I will work with AI on large projects. A good `AGENTS.md` cuts half of the problems, far more than a good prompt does. You think about how you would approach the problem yourself, turn that into rules, and write them down once. I would rather write one rule too many than one too few, as long as each one is checked against the specification: when I asked the agent to review its own draft, it found six problems, including a rule that contradicted Table 4. Looking back, I would not change how I did it, and on the next large project I will write the rules down before the first prompt.
