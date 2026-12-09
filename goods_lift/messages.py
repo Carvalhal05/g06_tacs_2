@@ -10,6 +10,7 @@ so the log prints exactly what the expected logs say.
 
 from dataclasses import dataclass
 from enum import Enum
+from typing import Literal
 
 
 class Floor(Enum):
@@ -79,7 +80,7 @@ class Shown:
     """What a floor's hardware shows its users (Table 4, rows 3 and 4): not logged."""
 
     floor: Floor
-    what: Light | Signal  # Green or Red (the light), or Alarm (the siren)
+    what: Light | Literal[Signal.ALARM]  # Green/Red light, or Alarm siren
 
     def __str__(self) -> str:
         return f"Shown({self.floor}, {self.what})"
@@ -156,7 +157,7 @@ class StartTimer:
 
 
 # What each inbox holds (SPEC.md, Figure 2): one bounded queue per component.
-type ToFloorHardware = UserAction | Motor | SetLight | Signal
+type ToFloorHardware = UserAction | Motor | SetLight | Literal[Signal.ALARM]
 type ToFloor = HardwareIn | Granted | FaultNotice
 type ToCoordinator = FloorOut | AtFloor  # Request, Release: as the floor logs them
 type ToCabin = MoveTo

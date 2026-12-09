@@ -1,14 +1,20 @@
-"""The decision tests (TEST.md, section 3.5).
+"""Decision function tests for M1, M2 and M3 (TEST.md, section 3.5).
 
-Each `on_input` is tested on its own, with no I/O, threads or clock (D4).
-For each state machine (M1, M2, M3), one table per machine, one row per
-transition (T1 to T21), and, for every other pair of state and message, a row
-checking that the message is ignored (same state, no output), as D6 says.
-
-The expected values come from SPEC.md, section 3.3, not from the code.
+Each `on_input` is tested on its own, with no I/O, threads or clock (D4):
+every transition (T1 to T21, for both floors and with/without a queued floor),
+and the full Cartesian complement of ignored `(state, message)` pairs (D6, D7,
+D15). Expected outcomes come from SPEC.md, section 3.3.
 """
 
-from typing import Any
+# Verifies: T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15,
+#   T16, T17, T18, T19, T20, T21, A1, A2, E1, E2, E3, D4, D6, D7, D14, D15
+
+import ast
+import inspect
+from collections.abc import Callable
+from dataclasses import is_dataclass
+from enum import Enum
+from textwrap import dedent
 
 import pytest
 
@@ -30,477 +36,399 @@ from goods_lift.messages import (
 )
 
 F0 = Floor.F0
-F1 = Floor.F1
-
+FLOOR_TIMING = floor_controller.Timing.SPEC
+COORD_TIMING = cabin_coordinator.Timing.SPEC
+TRAVEL = cabin_hardware.TRAVEL
 
 # ---------------------------------------------------------------------------
 # M1 — FloorController (SPEC.md, Figure 4)
 # ---------------------------------------------------------------------------
 
-FLOOR_TIMING = floor_controller.Timing.SPEC
+type FloorCase = tuple[
+    str,
+    floor_controller.State,
+    floor_controller.Input,
+    floor_controller.State,
+    tuple[floor_controller.Output, ...],
+]
+
+S = floor_controller.State
+M1_TRANSITIONS: tuple[FloorCase, ...] = (
+    ("T1", S.IDLE, HardwareIn.BUTTON, S.WAITING, (Signal.REQUEST,)),
+    (
+        "T2",
+        S.WAITING,
+        Granted(F0),
+        S.OPENING,
+        (Motor(Motion.OPEN), StartTimer(FLOOR_TIMING.door_timeout)),
+    ),
+    (
+        "T3",
+        S.OPENING,
+        HardwareIn.FULLY_OPEN,
+        S.OPEN,
+        (SetLight(Light.GREEN), StartTimer(FLOOR_TIMING.max_open)),
+    ),
+    (
+        "T4",
+        S.OPEN,
+        HardwareIn.PASSED,
+        S.CLOSING,
+        (
+            SetLight(Light.RED),
+            Motor(Motion.CLOSE),
+            StartTimer(FLOOR_TIMING.door_timeout),
+        ),
+    ),
+    (
+        "T5",
+        S.OPEN,
+        Signal.TIMEOUT,
+        S.CLOSING,
+        (
+            SetLight(Light.RED),
+            Motor(Motion.CLOSE),
+            StartTimer(FLOOR_TIMING.door_timeout),
+        ),
+    ),
+    ("T6", S.CLOSING, HardwareIn.CLOSED, S.IDLE, (Signal.STOP_TIMER, Signal.RELEASE)),
+    ("T7", S.WAITING, FaultNotice(F0), S.FAULT, (Signal.ALARM,)),
+    ("T8", S.OPENING, Signal.TIMEOUT, S.FAULT, (Signal.ALARM,)),
+    ("T9", S.CLOSING, Signal.TIMEOUT, S.FAULT, (Signal.ALARM,)),
+)
+
+M1_INPUTS: tuple[floor_controller.Input, ...] = (
+    *HardwareIn,
+    Granted(F0),
+    FaultNotice(F0),
+    Signal.TIMEOUT,
+)
+_M1_DEFINED = {(state, message) for _, state, message, _, _ in M1_TRANSITIONS}
+M1_IGNORED: tuple[tuple[floor_controller.State, floor_controller.Input], ...] = tuple(
+    (state, message)
+    for state in floor_controller.State
+    for message in M1_INPUTS
+    if (state, message) not in _M1_DEFINED
+)
 
 
+# Verifies: T1, T2, T3, T4, T5, T6, T7, T8, T9, A1, E1, E2, D4
 @pytest.mark.parametrize(
-    "state, message, expected_state, expected_outputs",
-    [
-        # T1: Idle, Button -> Waiting, Request
-        pytest.param(
-            floor_controller.State.IDLE,
-            HardwareIn.BUTTON,
-            floor_controller.State.WAITING,
-            (Signal.REQUEST,),
-            marks=pytest.mark.verifies("T1"),
-            id="T1_Idle_Button_to_Waiting",
-        ),
-        # T2: Waiting, Granted -> Opening, Motor(Open), StartTimer
-        pytest.param(
-            floor_controller.State.WAITING,
-            Granted(F0),
-            floor_controller.State.OPENING,
-            (Motor(Motion.OPEN), StartTimer(FLOOR_TIMING.door_timeout)),
-            marks=pytest.mark.verifies("T2"),
-            id="T2_Waiting_Granted_to_Opening",
-        ),
-        # T3: Opening, FullyOpen -> Open, Light(Green), StartTimer
-        pytest.param(
-            floor_controller.State.OPENING,
-            HardwareIn.FULLY_OPEN,
-            floor_controller.State.OPEN,
-            (SetLight(Light.GREEN), StartTimer(FLOOR_TIMING.max_open)),
-            marks=pytest.mark.verifies("T3"),
-            id="T3_Opening_FullyOpen_to_Open",
-        ),
-        # T4: Open, Passed -> Closing, Light(Red), Motor(Close), StartTimer
-        pytest.param(
-            floor_controller.State.OPEN,
-            HardwareIn.PASSED,
-            floor_controller.State.CLOSING,
-            (
-                SetLight(Light.RED),
-                Motor(Motion.CLOSE),
-                StartTimer(FLOOR_TIMING.door_timeout),
-            ),
-            marks=pytest.mark.verifies("T4"),
-            id="T4_Open_Passed_to_Closing",
-        ),
-        # T5: Open, Timeout -> Closing, Light(Red), Motor(Close), StartTimer
-        pytest.param(
-            floor_controller.State.OPEN,
-            Signal.TIMEOUT,
-            floor_controller.State.CLOSING,
-            (
-                SetLight(Light.RED),
-                Motor(Motion.CLOSE),
-                StartTimer(FLOOR_TIMING.door_timeout),
-            ),
-            marks=pytest.mark.verifies("T5"),
-            id="T5_Open_Timeout_to_Closing",
-        ),
-        # T6: Closing, Closed -> Idle, StopTimer, Release
-        pytest.param(
-            floor_controller.State.CLOSING,
-            HardwareIn.CLOSED,
-            floor_controller.State.IDLE,
-            (Signal.STOP_TIMER, Signal.RELEASE),
-            marks=pytest.mark.verifies("T6"),
-            id="T6_Closing_Closed_to_Idle",
-        ),
-        # T7: Waiting, FaultNotice -> Fault, Alarm
-        pytest.param(
-            floor_controller.State.WAITING,
-            FaultNotice(F0),
-            floor_controller.State.FAULT,
-            (Signal.ALARM,),
-            marks=pytest.mark.verifies("T7"),
-            id="T7_Waiting_FaultNotice_to_Fault",
-        ),
-        # T8: Opening, Timeout -> Fault, Alarm
-        pytest.param(
-            floor_controller.State.OPENING,
-            Signal.TIMEOUT,
-            floor_controller.State.FAULT,
-            (Signal.ALARM,),
-            marks=pytest.mark.verifies("T8"),
-            id="T8_Opening_Timeout_to_Fault",
-        ),
-        # T9: Closing, Timeout -> Fault, Alarm
-        pytest.param(
-            floor_controller.State.CLOSING,
-            Signal.TIMEOUT,
-            floor_controller.State.FAULT,
-            (Signal.ALARM,),
-            marks=pytest.mark.verifies("T9"),
-            id="T9_Closing_Timeout_to_Fault",
-        ),
-    ],
+    ("tid", "state", "message", "expected_state", "expected_outputs"),
+    M1_TRANSITIONS,
+    ids=[case[0] for case in M1_TRANSITIONS],
 )
 def test_floor_transitions(
-    state: Any, message: Any, expected_state: Any, expected_outputs: tuple[Any, ...]
+    tid: str,
+    state: floor_controller.State,
+    message: floor_controller.Input,
+    expected_state: floor_controller.State,
+    expected_outputs: tuple[floor_controller.Output, ...],
 ) -> None:
-    """Each transition of M1 (T1-T9): the next state and outputs, in order."""
-    new_state, outputs = floor_controller.on_input(state, message, FLOOR_TIMING)
-    assert new_state == expected_state
-    assert outputs == expected_outputs
+    """Every M1 transition (T1-T9) yields the diagram's next state and output order."""
+    assert floor_controller.on_input(state, message, FLOOR_TIMING) == (
+        expected_state,
+        expected_outputs,
+    ), tid
 
 
+# Verifies: E3, D6, D7
 @pytest.mark.parametrize(
-    "state, message",
-    [
-        # Idle: nothing but Button
-        (floor_controller.State.IDLE, HardwareIn.FULLY_OPEN),
-        (floor_controller.State.IDLE, HardwareIn.CLOSED),
-        (floor_controller.State.IDLE, HardwareIn.PASSED),
-        (floor_controller.State.IDLE, Granted(F0)),
-        (floor_controller.State.IDLE, FaultNotice(F0)),
-        (floor_controller.State.IDLE, Signal.TIMEOUT),
-        (floor_controller.State.IDLE, Signal.RELEASE),
-        (floor_controller.State.IDLE, Signal.STOP_TIMER),
-        (floor_controller.State.IDLE, Signal.ALARM),
-        # Waiting: nothing but Granted and FaultNotice
-        (floor_controller.State.WAITING, HardwareIn.BUTTON),
-        (floor_controller.State.WAITING, HardwareIn.FULLY_OPEN),
-        (floor_controller.State.WAITING, HardwareIn.CLOSED),
-        (floor_controller.State.WAITING, HardwareIn.PASSED),
-        (floor_controller.State.WAITING, Signal.TIMEOUT),
-        (floor_controller.State.WAITING, Signal.RELEASE),
-        # Opening: nothing but FullyOpen and Timeout
-        (floor_controller.State.OPENING, HardwareIn.BUTTON),
-        (floor_controller.State.OPENING, HardwareIn.CLOSED),
-        (floor_controller.State.OPENING, HardwareIn.PASSED),
-        (floor_controller.State.OPENING, Granted(F0)),
-        (floor_controller.State.OPENING, FaultNotice(F0)),
-        (floor_controller.State.OPENING, Signal.RELEASE),
-        # Open: nothing but Passed and Timeout
-        (floor_controller.State.OPEN, HardwareIn.BUTTON),
-        (floor_controller.State.OPEN, HardwareIn.FULLY_OPEN),
-        (floor_controller.State.OPEN, HardwareIn.CLOSED),
-        (floor_controller.State.OPEN, Granted(F0)),
-        (floor_controller.State.OPEN, FaultNotice(F0)),
-        (floor_controller.State.OPEN, Signal.RELEASE),
-        # Closing: nothing but Closed and Timeout
-        (floor_controller.State.CLOSING, HardwareIn.BUTTON),
-        (floor_controller.State.CLOSING, HardwareIn.FULLY_OPEN),
-        (floor_controller.State.CLOSING, HardwareIn.PASSED),
-        (floor_controller.State.CLOSING, Granted(F0)),
-        (floor_controller.State.CLOSING, FaultNotice(F0)),
-        (floor_controller.State.CLOSING, Signal.RELEASE),
-        # Fault (latched, D7): nothing moves it, not even Button
-        (floor_controller.State.FAULT, HardwareIn.BUTTON),
-        (floor_controller.State.FAULT, HardwareIn.FULLY_OPEN),
-        (floor_controller.State.FAULT, HardwareIn.CLOSED),
-        (floor_controller.State.FAULT, HardwareIn.PASSED),
-        (floor_controller.State.FAULT, Granted(F0)),
-        (floor_controller.State.FAULT, FaultNotice(F0)),
-        (floor_controller.State.FAULT, Signal.TIMEOUT),
-        (floor_controller.State.FAULT, Signal.RELEASE),
-        (floor_controller.State.FAULT, Signal.ALARM),
-        (floor_controller.State.FAULT, Signal.STOP_TIMER),
-    ],
-    ids=lambda x: repr(x),
+    ("state", "message"),
+    M1_IGNORED,
+    ids=[f"{s.value}_{m}" for s, m in M1_IGNORED],
 )
-@pytest.mark.verifies("D6", "D7")
-def test_floor_ignored(state: Any, message: Any) -> None:
-    """Any message with no transition in M1 is ignored (D6); Fault is latched (D7)."""
-    new_state, outputs = floor_controller.on_input(state, message, FLOOR_TIMING)
-    assert new_state == state
-    assert outputs == ()
+def test_floor_ignored(
+    state: floor_controller.State, message: floor_controller.Input
+) -> None:
+    """Every (state, message) outside T1-T9 is ignored (D6); Fault is latched (D7)."""
+    assert floor_controller.on_input(state, message, FLOOR_TIMING) == (state, ())
 
 
 # ---------------------------------------------------------------------------
 # M2 — CabinCoordinator (SPEC.md, Figure 5)
 # ---------------------------------------------------------------------------
 
-COORD_TIMING = cabin_coordinator.Timing.SPEC
+type CoordinatorCase = tuple[
+    str,
+    cabin_coordinator.State,
+    cabin_coordinator.Input,
+    cabin_coordinator.State,
+    tuple[cabin_coordinator.Output, ...],
+]
 
 
+def _m2_transitions() -> tuple[CoordinatorCase, ...]:
+    """All 22 reachable M2 transitions across both floors and queue states."""
+    timeout = COORD_TIMING.arrival_timeout
+    cases: list[CoordinatorCase] = []
+    for f in Floor:
+        g = f.other
+        cases.extend(
+            [
+                (
+                    f"T10_{f}",
+                    cabin_coordinator.Idle(f),
+                    FloorOut(f, Signal.REQUEST),
+                    cabin_coordinator.Serving(f),
+                    (Granted(f),),
+                ),
+                (
+                    f"T11_{f}_to_{g}",
+                    cabin_coordinator.Idle(f),
+                    FloorOut(g, Signal.REQUEST),
+                    cabin_coordinator.Moving(g),
+                    (MoveTo(g), StartTimer(timeout)),
+                ),
+                (
+                    f"T20_{f}_queues_{g}",
+                    cabin_coordinator.Serving(f),
+                    FloorOut(g, Signal.REQUEST),
+                    cabin_coordinator.Serving(f, (g,)),
+                    (),
+                ),
+                (
+                    f"T14_{f}",
+                    cabin_coordinator.Serving(f),
+                    FloorOut(f, Signal.RELEASE),
+                    cabin_coordinator.Idle(f),
+                    (),
+                ),
+                (
+                    f"T15_{f}_to_{g}",
+                    cabin_coordinator.Serving(f, (g,)),
+                    FloorOut(f, Signal.RELEASE),
+                    cabin_coordinator.Moving(g),
+                    (MoveTo(g), StartTimer(timeout)),
+                ),
+                (
+                    f"T12_{f}_empty",
+                    cabin_coordinator.Moving(f),
+                    AtFloor(f),
+                    cabin_coordinator.Serving(f),
+                    (Signal.STOP_TIMER, Granted(f)),
+                ),
+                (
+                    f"T12_{f}_queued_{g}",
+                    cabin_coordinator.Moving(f, (g,)),
+                    AtFloor(f),
+                    cabin_coordinator.Serving(f, (g,)),
+                    (Signal.STOP_TIMER, Granted(f)),
+                ),
+                (
+                    f"T13_{f}_empty",
+                    cabin_coordinator.Moving(f),
+                    Signal.TIMEOUT,
+                    cabin_coordinator.Fault(),
+                    (FaultNotice(f),),
+                ),
+                (
+                    f"T13_{f}_queued_{g}",
+                    cabin_coordinator.Moving(f, (g,)),
+                    Signal.TIMEOUT,
+                    cabin_coordinator.Fault(),
+                    (FaultNotice(f), FaultNotice(g)),
+                ),
+                (
+                    f"T21_{f}_queues_{g}",
+                    cabin_coordinator.Moving(f),
+                    FloorOut(g, Signal.REQUEST),
+                    cabin_coordinator.Moving(f, (g,)),
+                    (),
+                ),
+                (
+                    f"T16_{f}",
+                    cabin_coordinator.Fault(),
+                    FloorOut(f, Signal.REQUEST),
+                    cabin_coordinator.Fault(),
+                    (FaultNotice(f),),
+                ),
+            ]
+        )
+    return tuple(cases)
+
+
+M2_TRANSITIONS = _m2_transitions()
+M2_STATES: tuple[cabin_coordinator.State, ...] = (
+    *(cabin_coordinator.Idle(f) for f in Floor),
+    *(cabin_coordinator.Serving(f) for f in Floor),
+    *(cabin_coordinator.Serving(f, (f.other,)) for f in Floor),
+    *(cabin_coordinator.Moving(f) for f in Floor),
+    *(cabin_coordinator.Moving(f, (f.other,)) for f in Floor),
+    cabin_coordinator.Fault(),
+)
+M2_INPUTS: tuple[cabin_coordinator.Input, ...] = (
+    *(FloorOut(f, Signal.REQUEST) for f in Floor),
+    *(FloorOut(f, Signal.RELEASE) for f in Floor),
+    *(AtFloor(f) for f in Floor),
+    Signal.TIMEOUT,
+)
+_M2_DEFINED = {(state, message) for _, state, message, _, _ in M2_TRANSITIONS}
+M2_IGNORED: tuple[tuple[cabin_coordinator.State, cabin_coordinator.Input], ...] = tuple(
+    (state, message)
+    for state in M2_STATES
+    for message in M2_INPUTS
+    if (state, message) not in _M2_DEFINED
+)
+
+
+# Verifies: T10, T11, T12, T13, T14, T15, T16, T20, T21, A2, E2, D4, D14, D15
 @pytest.mark.parametrize(
-    "state, message, expected_state, expected_outputs",
-    [
-        # T10: Idle(f), Request(f) -> Serving(f), Granted(f)
-        pytest.param(
-            cabin_coordinator.Idle(F0),
-            FloorOut(F0, Signal.REQUEST),
-            cabin_coordinator.Serving(F0),
-            (Granted(F0),),
-            marks=pytest.mark.verifies("T10"),
-            id="T10_Idle_Request_to_Serving",
-        ),
-        # T11: Idle(f), Request(g) [g != f] -> Moving(g), MoveTo(g), StartTimer
-        pytest.param(
-            cabin_coordinator.Idle(F0),
-            FloorOut(F1, Signal.REQUEST),
-            cabin_coordinator.Moving(F1),
-            (MoveTo(F1), StartTimer(COORD_TIMING.arrival_timeout)),
-            marks=pytest.mark.verifies("T11"),
-            id="T11_Idle_Request_other_to_Moving",
-        ),
-        # T20: Serving(f), Request(g) [g != f, g not in queue] -> Serving(f, (g,))
-        pytest.param(
-            cabin_coordinator.Serving(F0),
-            FloorOut(F1, Signal.REQUEST),
-            cabin_coordinator.Serving(F0, (F1,)),
-            (),
-            marks=pytest.mark.verifies("T20"),
-            id="T20_Serving_Request_new_to_Serving_queued",
-        ),
-        # T20: never twice: Request from a floor already in the queue is ignored
-        pytest.param(
-            cabin_coordinator.Serving(F0, (F1,)),
-            FloorOut(F1, Signal.REQUEST),
-            cabin_coordinator.Serving(F0, (F1,)),
-            (),
-            marks=pytest.mark.verifies("T20", "E3"),
-            id="T20_Serving_Request_duplicate_ignored",
-        ),
-        # T21: Moving(g), Request(h) [h != g, h not in queue] -> Moving(g, (h,))
-        pytest.param(
-            cabin_coordinator.Moving(F1),
-            FloorOut(F0, Signal.REQUEST),
-            cabin_coordinator.Moving(F1, (F0,)),
-            (),
-            marks=pytest.mark.verifies("T21"),
-            id="T21_Moving_Request_new_to_Moving_queued",
-        ),
-        # T21: never twice: Request from a floor already in the queue is ignored
-        pytest.param(
-            cabin_coordinator.Moving(F1, (F0,)),
-            FloorOut(F0, Signal.REQUEST),
-            cabin_coordinator.Moving(F1, (F0,)),
-            (),
-            marks=pytest.mark.verifies("T21", "E3"),
-            id="T21_Moving_Request_duplicate_ignored",
-        ),
-        # T14: Serving(f), Release(f) [queue empty] -> Idle(f)
-        pytest.param(
-            cabin_coordinator.Serving(F0),
-            FloorOut(F0, Signal.RELEASE),
-            cabin_coordinator.Idle(F0),
-            (),
-            marks=pytest.mark.verifies("T14"),
-            id="T14_Serving_Release_empty_to_Idle",
-        ),
-        # T15: Serving(f), Release(f) [queue not empty] -> Moving(h), MoveTo(h)
-        pytest.param(
-            cabin_coordinator.Serving(F0, (F1,)),
-            FloorOut(F0, Signal.RELEASE),
-            cabin_coordinator.Moving(F1),
-            (MoveTo(F1), StartTimer(COORD_TIMING.arrival_timeout)),
-            marks=pytest.mark.verifies("T15"),
-            id="T15_Serving_Release_nonempty_to_Moving",
-        ),
-        # T12: Moving(g), AtFloor(g) -> Serving(g), StopTimer, Granted(g)
-        pytest.param(
-            cabin_coordinator.Moving(F1),
-            AtFloor(F1),
-            cabin_coordinator.Serving(F1),
-            (Signal.STOP_TIMER, Granted(F1)),
-            marks=pytest.mark.verifies("T12"),
-            id="T12_Moving_AtFloor_to_Serving",
-        ),
-        # T13: Moving(g), Timeout -> Fault, FaultNotice to destination and queue
-        pytest.param(
-            cabin_coordinator.Moving(F1, (F0,)),
-            Signal.TIMEOUT,
-            cabin_coordinator.Fault(),
-            (FaultNotice(F1), FaultNotice(F0)),
-            marks=pytest.mark.verifies("T13", "D15"),
-            id="T13_Moving_Timeout_to_Fault",
-        ),
-        # T16: Fault, Request(d) -> Fault, FaultNotice(d)
-        pytest.param(
-            cabin_coordinator.Fault(),
-            FloorOut(F0, Signal.REQUEST),
-            cabin_coordinator.Fault(),
-            (FaultNotice(F0),),
-            marks=pytest.mark.verifies("T16"),
-            id="T16_Fault_Request_to_Fault_FaultNotice",
-        ),
-    ],
+    ("tid", "state", "message", "expected_state", "expected_outputs"),
+    M2_TRANSITIONS,
+    ids=[case[0] for case in M2_TRANSITIONS],
 )
 def test_coordinator_transitions(
-    state: Any, message: Any, expected_state: Any, expected_outputs: tuple[Any, ...]
+    tid: str,
+    state: cabin_coordinator.State,
+    message: cabin_coordinator.Input,
+    expected_state: cabin_coordinator.State,
+    expected_outputs: tuple[cabin_coordinator.Output, ...],
 ) -> None:
-    """Each transition of M2 (T10-T21): the next state and outputs, in order."""
-    new_state, outputs = cabin_coordinator.on_input(state, message, COORD_TIMING)
-    assert new_state == expected_state
-    assert outputs == expected_outputs
+    """Every reachable M2 transition (T10-T16, T20, T21) across both floors."""
+    assert cabin_coordinator.on_input(state, message, COORD_TIMING) == (
+        expected_state,
+        expected_outputs,
+    ), tid
 
 
+# Verifies: E3, D6, D15
 @pytest.mark.parametrize(
-    "state, message",
-    [
-        # Idle: only Request is handled
-        (cabin_coordinator.Idle(F0), AtFloor(F0)),
-        (cabin_coordinator.Idle(F0), Signal.TIMEOUT),
-        (cabin_coordinator.Idle(F0), FloorOut(F0, Signal.RELEASE)),
-        (cabin_coordinator.Idle(F0), FloorOut(F1, Signal.RELEASE)),
-        # Serving: Request from holder ignored; Release from non-holder ignored;
-        # AtFloor ignored
-        (cabin_coordinator.Serving(F0), FloorOut(F0, Signal.REQUEST)),
-        (cabin_coordinator.Serving(F0), AtFloor(F0)),
-        (cabin_coordinator.Serving(F0), Signal.TIMEOUT),
-        (cabin_coordinator.Serving(F0), FloorOut(F1, Signal.RELEASE)),
-        # Serving with queue: AtFloor and Timeout ignored
-        (cabin_coordinator.Serving(F0, (F1,)), AtFloor(F1)),
-        (cabin_coordinator.Serving(F0, (F1,)), Signal.TIMEOUT),
-        # Moving: AtFloor to the wrong floor ignored; Release ignored
-        (cabin_coordinator.Moving(F1), AtFloor(F0)),
-        (cabin_coordinator.Moving(F1), FloorOut(F0, Signal.RELEASE)),
-        (cabin_coordinator.Moving(F1), FloorOut(F1, Signal.RELEASE)),
-        # Moving with queue: AtFloor to the wrong floor ignored
-        (cabin_coordinator.Moving(F1, (F0,)), AtFloor(F0)),
-        # Fault: Release, AtFloor, Timeout ignored (D15)
-        (cabin_coordinator.Fault(), AtFloor(F0)),
-        (cabin_coordinator.Fault(), AtFloor(F1)),
-        (cabin_coordinator.Fault(), Signal.TIMEOUT),
-        (cabin_coordinator.Fault(), FloorOut(F0, Signal.RELEASE)),
-        (cabin_coordinator.Fault(), FloorOut(F1, Signal.RELEASE)),
-    ],
-    ids=lambda x: repr(x),
+    ("state", "message"),
+    M2_IGNORED,
+    ids=[f"{s}_{m}" for s, m in M2_IGNORED],
 )
-@pytest.mark.verifies("D6", "D15")
-def test_coordinator_ignored(state: Any, message: Any) -> None:
-    """Any message with no transition in M2 is ignored (D6), in Fault too (D15)."""
-    new_state, outputs = cabin_coordinator.on_input(state, message, COORD_TIMING)
-    assert new_state == state
-    assert outputs == ()
+def test_coordinator_ignored(
+    state: cabin_coordinator.State, message: cabin_coordinator.Input
+) -> None:
+    """All 55 non-transition pairs in M2 are ignored: duplicates, sneak paths, Fault."""
+    assert cabin_coordinator.on_input(state, message, COORD_TIMING) == (state, ())
 
 
 # ---------------------------------------------------------------------------
 # M3 — CabinHardware (SPEC.md, Figure 6)
 # ---------------------------------------------------------------------------
 
-CABIN_CONFIG = cabin_hardware.Config()
+type CabinCase = tuple[
+    str,
+    cabin_hardware.State,
+    cabin_hardware.Input,
+    cabin_hardware.State,
+    tuple[cabin_hardware.Output, ...],
+]
 
-
-@pytest.mark.parametrize(
-    "state, message, expected_state, expected_outputs",
-    [
-        # T17: At(f), MoveTo(g) [g != f] -> MovingTo(g), StartTimer(TRAVEL)
-        pytest.param(
-            cabin_hardware.At(F0),
-            MoveTo(F1),
-            cabin_hardware.MovingTo(F1),
-            (StartTimer(CABIN_CONFIG.travel),),
-            marks=pytest.mark.verifies("T17"),
-            id="T17_At_MoveTo_to_MovingTo",
+M3_TRANSITIONS: tuple[CabinCase, ...] = tuple(
+    case
+    for f in Floor
+    for case in (
+        (
+            f"T17_{f}_to_{f.other}",
+            cabin_hardware.At(f),
+            MoveTo(f.other),
+            cabin_hardware.MovingTo(f.other),
+            (StartTimer(TRAVEL),),
         ),
-        # T18: MovingTo(g), Timeout -> At(g), AtFloor(g)
-        pytest.param(
-            cabin_hardware.MovingTo(F1),
+        (
+            f"T18_{f}",
+            cabin_hardware.MovingTo(f),
             Signal.TIMEOUT,
-            cabin_hardware.At(F1),
-            (AtFloor(F1),),
-            marks=pytest.mark.verifies("T18"),
-            id="T18_MovingTo_Timeout_to_At",
+            cabin_hardware.At(f),
+            (AtFloor(f),),
         ),
-        # T19: MovingTo(g), Fault injected -> Stuck, ()
-        pytest.param(
-            cabin_hardware.MovingTo(F1),
+        (
+            f"T19_{f}",
+            cabin_hardware.MovingTo(f),
             cabin_hardware.Fault(1),
             cabin_hardware.Stuck(),
             (),
-            marks=pytest.mark.verifies("T19"),
-            id="T19_MovingTo_Fault_to_Stuck",
         ),
-    ],
+    )
+)
+M3_STATES: tuple[cabin_hardware.State, ...] = (
+    *(cabin_hardware.At(f) for f in Floor),
+    *(cabin_hardware.MovingTo(f) for f in Floor),
+    cabin_hardware.Stuck(),
+)
+M3_INPUTS: tuple[cabin_hardware.Input, ...] = (
+    *(MoveTo(f) for f in Floor),
+    Signal.TIMEOUT,
+    cabin_hardware.Fault(1),
+)
+_M3_DEFINED = {(state, message) for _, state, message, _, _ in M3_TRANSITIONS}
+M3_IGNORED: tuple[tuple[cabin_hardware.State, cabin_hardware.Input], ...] = tuple(
+    (state, message)
+    for state in M3_STATES
+    for message in M3_INPUTS
+    if (state, message) not in _M3_DEFINED
+)
+
+
+# Verifies: T17, T18, T19, E2, D4
+@pytest.mark.parametrize(
+    ("tid", "state", "message", "expected_state", "expected_outputs"),
+    M3_TRANSITIONS,
+    ids=[case[0] for case in M3_TRANSITIONS],
 )
 def test_cabin_transitions(
-    state: Any, message: Any, expected_state: Any, expected_outputs: tuple[Any, ...]
+    tid: str,
+    state: cabin_hardware.State,
+    message: cabin_hardware.Input,
+    expected_state: cabin_hardware.State,
+    expected_outputs: tuple[cabin_hardware.Output, ...],
 ) -> None:
-    """Each transition of M3 (T17-T19): the next state and outputs, in order."""
-    new_state, outputs = cabin_hardware.on_input(state, message, CABIN_CONFIG.travel)
-    assert new_state == expected_state
-    assert outputs == expected_outputs
+    """Every M3 transition (T17-T19) across both floors."""
+    assert cabin_hardware.on_input(state, message, TRAVEL) == (
+        expected_state,
+        expected_outputs,
+    ), tid
 
 
+# Verifies: D6
 @pytest.mark.parametrize(
-    "state, message",
-    [
-        # At(f): nothing but MoveTo(g != f)
-        (cabin_hardware.At(F0), MoveTo(F0)),  # already there: no move
-        (cabin_hardware.At(F0), Signal.TIMEOUT),
-        (cabin_hardware.At(F0), cabin_hardware.Fault(1)),
-        # MovingTo: nothing but Timeout and Fault
-        (cabin_hardware.MovingTo(F1), MoveTo(F1)),
-        (cabin_hardware.MovingTo(F1), MoveTo(F0)),  # not while moving
-        # Stuck: nothing moves it
-        (cabin_hardware.Stuck(), MoveTo(F0)),
-        (cabin_hardware.Stuck(), Signal.TIMEOUT),
-        (cabin_hardware.Stuck(), cabin_hardware.Fault(1)),
-    ],
-    ids=lambda x: repr(x),
+    ("state", "message"),
+    M3_IGNORED,
+    ids=[f"{s}_{m}" for s, m in M3_IGNORED],
 )
-@pytest.mark.verifies("D6")
-def test_cabin_ignored(state: Any, message: Any) -> None:
-    """Any message with no transition in M3 is ignored (D6)."""
-    new_state, outputs = cabin_hardware.on_input(
-        state, message, CABIN_CONFIG.travel
-    )
-    assert new_state == state
-    assert outputs == ()
+def test_cabin_ignored(
+    state: cabin_hardware.State, message: cabin_hardware.Input
+) -> None:
+    """Every (state, message) outside T17-T19 is ignored (D6)."""
+    assert cabin_hardware.on_input(state, message, TRAVEL) == (state, ())
 
 
 # ---------------------------------------------------------------------------
-# Purity (D4): on_input has no I/O, no threads, no clock.
+# Purity (D4): on_input uses no I/O, threads, queues, clock or global state.
 # ---------------------------------------------------------------------------
 
+def _is_pure_type(value: object) -> bool:
+    """True iff `value` is an Enum subclass or a frozen dataclass type."""
+    if not isinstance(value, type):
+        return False
+    if issubclass(value, Enum):
+        return True
+    params = getattr(value, "__dataclass_params__", None)
+    return is_dataclass(value) and bool(getattr(params, "frozen", False))
 
+
+# Verifies: D4
 @pytest.mark.parametrize(
-    "on_input, state, message, timing",
+    "fn",
     [
-        (
-            floor_controller.on_input,
-            floor_controller.State.IDLE,
-            HardwareIn.BUTTON,
-            FLOOR_TIMING,
-        ),
-        (
-            floor_controller.on_input,
-            floor_controller.State.OPEN,
-            HardwareIn.PASSED,
-            FLOOR_TIMING,
-        ),
-        (
-            cabin_coordinator.on_input,
-            cabin_coordinator.Idle(F0),
-            FloorOut(F0, Signal.REQUEST),
-            COORD_TIMING,
-        ),
-        (
-            cabin_coordinator.on_input,
-            cabin_coordinator.Serving(F0),
-            FloorOut(F0, Signal.RELEASE),
-            COORD_TIMING,
-        ),
-        (
-            cabin_hardware.on_input,
-            cabin_hardware.At(F0),
-            MoveTo(F1),
-            CABIN_CONFIG.travel,
-        ),
-        (
-            cabin_hardware.on_input,
-            cabin_hardware.MovingTo(F1),
-            Signal.TIMEOUT,
-            CABIN_CONFIG.travel,
-        ),
+        floor_controller.on_input,
+        cabin_coordinator.on_input,
+        cabin_hardware.on_input,
     ],
-    ids=[
-        "M1_Idle_Button",
-        "M1_Open_Passed",
-        "M2_Idle_Request",
-        "M2_Serving_Release",
-        "M3_At_MoveTo",
-        "M3_MovingTo_Timeout",
-    ],
+    ids=["M1_floor_controller", "M2_cabin_coordinator", "M3_cabin_hardware"],
 )
-@pytest.mark.verifies("D4")
-def test_on_input_is_pure(
-    on_input: Any, state: Any, message: Any, timing: Any
-) -> None:
-    """Calling on_input twice with the same arguments gives the same result, and
-    the arguments are unchanged (D4)."""
-    first = on_input(state, message, timing)
-    second = on_input(state, message, timing)
-    assert first == second
+def test_on_input_has_no_io_threads_or_clock(fn: Callable[..., object]) -> None:
+    """Verify D4: `on_input` uses only Enum/frozen-dataclass types, no I/O or clock."""
+    closure = inspect.getclosurevars(fn)
+    assert not closure.nonlocals
+    assert set(closure.builtins) <= {"tuple"}
+    for name, value in closure.globals.items():
+        assert _is_pure_type(value), f"non-pure global {name!r}: {value!r}"
+    tree = ast.parse(dedent(inspect.getsource(fn)))
+    for node in ast.walk(tree):
+        assert not isinstance(
+            node, (ast.Global, ast.Nonlocal, ast.Import, ast.ImportFrom)
+        )
