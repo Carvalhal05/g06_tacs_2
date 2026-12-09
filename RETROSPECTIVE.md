@@ -44,9 +44,15 @@ The third thing I learned is that testing the state machines on their own is wor
 
 Working on the decision tests, the safety checker and the S10 stress scenario changed how I look at green CI. It is very easy to trust passing tests and strict linters when in reality `Any` annotations were quietly bypassing `mypy`, our P2 check in `safety.py` could never even trigger, and none of the scenarios got close to the 35 s P3 limit. What surprised me most was how useful it was to test the oracle itself with broken logs and to derive S10 from `SPEC.md` alone, since that ended up catching real wording gaps in the spec too. Next time, I would write negative tests for the safety checks and stress scenarios near the time limits much earlier, instead of leaving them for the end.
 
-## 7. Personal reflection — <Nome 3>
+## 7. Personal reflection — João Gonçalves Taveira 
 
-<O que aprendi: ... O que faria diferente: ... O que levo para o próximo projeto: ...>
+What surprised me most was how much the agent's quality depended on the documents, not on the prompt.Once SPEC.md, TEST.md and AGENTS.md were solid, each task fitted in a short prompt, and the agent rarely went wrong. When it did, it was because something was missing from the specification, not because it misread it. In my personal projects I usually jump straight to the prompt and fix things as they break, and sometimes it gets a bit repetitive in the prompts. With what I learned from this project i strongly believe im going to start with these practices in my own works.
+
+Test first was not something I was used to doing. I added each scenario before its code, in its own commit, and watched it fail first, and the failure always told me something: S2 showed that the second press was already ignored before any change, and S3 showed that a request during a trip was silently lost until T21 existed. I found it interesting, but also very time-consuming: a commit, a failing run and a review for every few lines of code. For a controller with threads and safety properties it paid off; for most of my own projects I would probably only do it for the parts where a bug is expensive.
+
+What I would do differently: keep the agent on a shorter leash about scope. In S7, when the scenario files were missing (I forgot to add them to the folder), it went looking in my Downloads folder instead of stopping to ask. The result was correct, but I only accepted it after checking the files by hand, and from then on every prompt said "do not look outside the repository".
+
+The best moments were the ones where the agent caught our mistakes instead of making its own. In S3 it pointed out that our expected log used P3 for a case that Table 3b explicitly leaves out of P3. In S7 its review found a real hole in the specification: if the cabin got stuck while a floor was queued, that floor was dropped with no alarm and its users would wait forever. We did not just patch the code: we fixed SPEC.md first, wrote S9 to reproduce the problem and watched it fail, and only then changed T13. Going from a failed check back to the specification, and not straight to the code, is the habit I most want to keep.
 
 ## 8. Personal reflection — <Nome 4>
 
