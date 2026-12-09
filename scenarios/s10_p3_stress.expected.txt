@@ -1,0 +1,36 @@
+# S10: P3 worst-case boundary stress — slow user at floor 0, call at floor 1 while open
+# Checks: J1, J5, A1, A2; P1, P2, P3, P4, P6, P7, P9, P11
+t1: In(F0, Button)
+Out(F0, Request)                                                                # T1
+LockOut(Granted(F0))                                                            # T10
+Out(F0, Motor(Open))                                                            # T2
+Out(F0, StartTimer(2000))
+In(F0, FullyOpen)
+Out(F0, Light(Green))             within 35000 of t1                            # T3; P3: CALL_RESPONSE_LIMIT
+t2: Out(F0, StartTimer(30000))
+t3: In(F1, Button)
+Out(F1, Request)                                                                # T1; queued: floor 0 holds the cabin (T20)
+In(F0, Timeout)                   after 30000 of t2  within 30000 of t2         # P6, P7: MAX_OPEN
+Out(F0, Light(Red))                                                             # T5
+Out(F0, Motor(Close))
+Out(F0, StartTimer(2000))
+In(F0, Closed)
+Out(F0, StopTimer)                                                              # T6
+t4: Out(F0, Release)
+LockOut(MoveTo(1))                within 3000 of t4                             # T15; P9: GRANT_LIMIT
+t5: LockOut(StartTimer(20000))
+LockIn(AtFloor(1))                within 20000 of t5                            # T17, T18; P4: ARRIVAL_TIMEOUT
+LockOut(StopTimer)                                                              # T12
+LockOut(Granted(F1))
+Out(F1, Motor(Open))                                                            # T2
+Out(F1, StartTimer(2000))
+In(F1, FullyOpen)
+Out(F1, Light(Green))             within 35000 of t3                            # T3; P3: CALL_RESPONSE_LIMIT
+t6: Out(F1, StartTimer(30000))
+In(F1, Timeout)                   after 30000 of t6  within 30000 of t6         # P6, P7: MAX_OPEN
+Out(F1, Light(Red))                                                             # T5
+Out(F1, Motor(Close))
+Out(F1, StartTimer(2000))
+In(F1, Closed)
+Out(F1, StopTimer)                                                              # T6
+Out(F1, Release)                                                                # T14

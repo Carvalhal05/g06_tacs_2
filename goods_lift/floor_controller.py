@@ -7,7 +7,7 @@ floor's thread, and does what was decided, with its own timer (D5).
 from dataclasses import dataclass
 from enum import Enum
 from queue import Queue
-from typing import ClassVar
+from typing import ClassVar, Literal, assert_never
 
 from goods_lift.messages import (
     FaultNotice,
@@ -58,8 +58,13 @@ class Timing:
 
 Timing.SPEC = Timing(max_open=MAX_OPEN, door_timeout=DOOR_TIMEOUT)
 
-type Input = HardwareIn | Granted | FaultNotice | Signal
-type Output = Motor | SetLight | StartTimer | Signal
+type Input = HardwareIn | Granted | FaultNotice | Literal[Signal.TIMEOUT]
+type Output = (
+    Motor
+    | SetLight
+    | StartTimer
+    | Literal[Signal.REQUEST, Signal.RELEASE, Signal.STOP_TIMER, Signal.ALARM]
+)
 
 
 # Implements: T1, T2, T3, T4, T5, T6, T7, T8, T9, J1, J3, A1, E1, E2, E3,
@@ -157,5 +162,5 @@ def run(
                     context.send(coordinator, event)
                 case Motor() | SetLight() | Signal.ALARM:
                     context.send(hardware, output)
-                case _:
-                    raise ValueError(f"a floor controller cannot send {output}")
+                case _ as unreachable:
+                    assert_never(unreachable)
