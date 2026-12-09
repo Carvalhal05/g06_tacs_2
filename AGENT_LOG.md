@@ -1,8 +1,6 @@
 # Agent log
 
-One row per task done with an AI agent (AGENTS.md, "Conventions"). The agent proposes the first five columns; the student adds the last three.
-
-**Reviewer per row:** Ana (esqueleto, S1, S4, S6, S9 make, traceability, `test_decisions`), João (S2, S3, S5, S7, S8, S9 fix), André (T19/types & `test_decisions`, `safety` & `test_safety`, S10). Each student reviewed at least two rows.
+One row per task done with an AI agent (AGENTS.md, "Conventions"). The agent proposes the first five columns; the student adds the last three
 
 | Tool and model | Skill used | Goal | Context | Prompt summary | Accepted | Wrong | How it was noticed |
 |---|---|---|---|---|---|---|---|
