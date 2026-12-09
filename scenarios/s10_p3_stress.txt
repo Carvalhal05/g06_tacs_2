@@ -1,0 +1,4 @@
+# S10: P3 worst-case boundary stress — slow user at floor 0, call at floor 1 while open (J1, J5, A1, A2; P1, P2, P3, P4, P6, P7, P9, P11)
+walk = 35000                  # users take longer than MAX_OPEN (30 s), forcing the full timeout
+user 1 at 0 through 0         # floor 0 opens at ~1 s and closes on MAX_OPEN at ~31 s
+user 2 at 2000 through 1      # presses ~1 s after floor 0 opens; served at ~36 s (~34 s wait vs 35 s limit)

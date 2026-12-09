@@ -40,9 +40,9 @@ The second thing I learned is that the specification is also the oracle. The exp
 
 The third thing I learned is that testing the state machines on their own is worth it. We wrote `tests/test_decisions.py`, one test per transition and one per ignored message: take the diagram, and for every arrow, check that the code does exactly what the diagram says. It is a simple idea, and it caught a real bug in the test itself (a transition had been put in the list of ignored messages). It also made the review of the state machines much easier, because the tests and the diagram could be read side by side. If I did this again, I would write it right after the first scenario.
 
-## 6. Personal reflection — <Nome 2>
+## 6. Personal reflection — André Sousa
 
-<O que aprendi: ... O que faria diferente: ... O que levo para o próximo projeto: ...>
+Working on the decision tests, the safety checker and the S10 stress scenario changed how I look at green CI. It is very easy to trust passing tests and strict linters when in reality `Any` annotations were quietly bypassing `mypy`, our P2 check in `safety.py` could never even trigger, and none of the scenarios got close to the 35 s P3 limit. What surprised me most was how useful it was to test the oracle itself with broken logs and to derive S10 from `SPEC.md` alone, since that ended up catching real wording gaps in the spec too. Next time, I would write negative tests for the safety checks and stress scenarios near the time limits much earlier, instead of leaving them for the end.
 
 ## 7. Personal reflection — <Nome 3>
 
