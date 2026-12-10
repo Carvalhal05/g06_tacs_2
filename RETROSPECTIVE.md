@@ -18,7 +18,7 @@
 
 ## 3. How the collaboration between people and agents worked
 
-- **Roles.** We split the work between the oracles (the properties, the scenarios, the expected logs), the controller, and the test driver. We rotated at least once, as the assignment asks.
+- **Roles.** We split the work between the oracles (the properties, the scenarios, the expected logs), the controller, and the test driver.
 - **The agent proposes, we decide.** Every task in the `AGENT_LOG.md` has the same shape: the agent reads `AGENTS.md`, `SPEC.md` and `TEST.md`, writes the code for one transition, and reports. We review the diff against the diagram, run `pytest`, `ruff` and `mypy`, and either accept or reject. When we reject, we write down why in the log.
 - **The skills.** We used `review-state-machine` after every change to an `on_input`, and `add-scenario` / `derive-expected-log` for the scenarios. Where a skill and `AGENTS.md` differed, `AGENTS.md` decided.
 - **The contract.** `SPEC.md`, `TEST.md` and `AGENTS.md` were the reference for both people and agents. When the code and the specification disagreed, we stopped and said so; when the specification was wrong, we changed it (D15, Figure 3's time, Table 3b's bound) and recorded it in the log.
